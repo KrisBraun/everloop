@@ -1,0 +1,299 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { STATIONS } from '../content/stations';
+import { BASIS, STORY } from '../content/story';
+import { Live, type PanelStats } from '../live';
+import { Closeup, type Camera } from '../render/closeup';
+import { drawLoop } from '../render/loop';
+import { readTheme } from '../render/shared';
+import { FIELDS } from '../sim/params';
+import { DESIGN_IDS, type DesignId, type Notice, type Traveller } from '../sim/types';
+import { change, clampPeople, defaults, fromHash, MAX_BURST, type Section, type Settings, toHash } from '../state';
+import { Compare } from './Compare';
+import { Check, Choice, Slider, StationPick, valueOf } from './controls';
+import { clock, count } from './format';
+import { useResults } from './results';
+
+const SPEEDS: [number, string][] = [[1, '1×'], [5, '5×'], [15, '15×'], [60, '60×']];
+const GLYPH: Record<Traveller['shape'], string> = { star: '★', diamond: '◆', triangle: '▲', square: '■' };
+
+export function App() {
+  const [s, setS] = useState<Settings>(() => fromHash(location.hash));
+  const [picked, setPicked] = useState<DesignId>('slip');
+  const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [speed, setSpeed] = useState(15);
+  const [camera, setCamera] = useState<Camera>({ kind: 'train' });
+  const [span, setSpan] = useState(600);
+  const [copied, setCopied] = useState('');
+  const [, refresh] = useState(0);
+  const live = useRef<Live>(null as unknown as Live);
+  live.current ??= new Live();
+
+  const p = s[s.scale];
+  const names = STATIONS.slice(0, p.world.stations);
+  const set = useCallback((section: Section, key: string, v: number | boolean | string) => setS((x) => change(x, section, key, v)), []);
+  const { results, stale } = useResults(s);
+
+  // Restart the animation only when something it depends on changes.
+  const simKey = JSON.stringify({ ...p, prices: null });
+  useEffect(() => {
+    const timer = setTimeout(() => live.current.restart(p), live.current.engines.size ? 200 : 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simKey]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => history.replaceState(null, '', toHash(s) || location.pathname + location.search), 300);
+    return () => clearTimeout(timer);
+  }, [s]);
+  useEffect(() => {
+    const open = () => setS(fromHash(location.hash));
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
+
+  // One drawing loop for every canvas on the page.
+  const small = useRef<Partial<Record<DesignId, HTMLCanvasElement | null>>>({});
+  const large = useRef<HTMLCanvasElement>(null);
+  const strip = useRef<HTMLCanvasElement>(null);
+  const view = useRef({ picked, playing, speed, camera, span, names });
+  view.current = { picked, playing, speed, camera, span, names };
+  useEffect(() => {
+    const closeup = new Closeup();
+    let theme = readTheme();
+    const dark = matchMedia('(prefers-color-scheme: dark)');
+    const retheme = () => (theme = readTheme());
+    dark.addEventListener('change', retheme);
+    let last = performance.now();
+    let told = 0;
+    let shown = '';
+    let raf = 0;
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const v = view.current;
+      const L = live.current;
+      L.advance(v.playing ? dt * v.speed : 0);
+      const what = `${v.picked}.${L.run}`;
+      if (what !== shown) closeup.reset();
+      shown = what;
+      if (L.ready) {
+        for (const id of DESIGN_IDS) if (small.current[id]) drawLoop(small.current[id]!, L.engines.get(id)!, L.t, theme, null);
+        const e = L.engines.get(v.picked)!;
+        if (v.names.length === e.S) {
+          if (large.current) drawLoop(large.current, e, L.t, theme, v.names);
+          if (strip.current) closeup.draw(strip.current, e, L.t, theme, v.camera, v.span, v.names, dt);
+        }
+      }
+      if (now - told > 300) {
+        told = now;
+        refresh((n) => n + 1);
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      dark.removeEventListener('change', retheme);
+    };
+  }, []);
+
+  const letOut = () => {
+    live.current.burst(s.burst);
+    setS((x) => ({ ...x, burstOn: true }));
+    setPlaying(true);
+  };
+  const send = (who: Traveller[]) => {
+    who.forEach((t) => live.current.send(t));
+    setPlaying(true);
+  };
+  const edit = (key: string, patch: Partial<Traveller>) => setS((x) => ({ ...x, travellers: x.travellers.map((t) => (t.key === key ? { ...t, ...patch } : t)) }));
+  const share = async () => {
+    const url = location.origin + location.pathname + location.search + toHash(s);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied('Link copied');
+    } catch {
+      history.replaceState(null, '', url);
+      setCopied('Copy the link from the address bar');
+    }
+    setTimeout(() => setCopied(''), 2500);
+  };
+
+  const notices = (id: DesignId): Notice[] => live.current.engines.get(id)?.notices ?? [];
+  const story = STORY[picked];
+  const ready = live.current.ready;
+  const flagged = new Map(notices(picked).map((n) => [n.field, n.kind]));
+
+  return (
+    <div className="page">
+      <header>
+        <div>
+          <h1>Everloop</h1>
+          <p>Five ways to run a train in a circle. Every dot is one person, and the same people turn up in all five.</p>
+        </div>
+        <div className="header-actions">
+          <span role="status">{copied}</span>
+          <button type="button" onClick={share}>Copy link</button>
+          <button type="button" onClick={() => setS(defaults())}>Reset</button>
+        </div>
+      </header>
+
+      <div className="bar">
+        <button type="button" className="primary" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
+        <Choice label="Playback speed" value={speed} options={SPEEDS} onChange={setSpeed} />
+        <div className="bar-slider"><Slider field={FIELDS.crowd[0]} value={p.crowd.perHour} scale={s.scale} onChange={(v) => set('crowd', 'perHour', v)} /></div>
+        <Choice label="Where people are going" value={p.crowd.shape} options={[['even', 'Everywhere'], ['rush', 'Mostly downtown']]} onChange={(v) => set('crowd', 'shape', v)} />
+        <Choice label="Size of the line" value={s.scale} options={[['sketch', 'Small line'], ['city', 'City size']]} onChange={(scale) => setS((x) => ({ ...x, scale }))} />
+      </div>
+
+      <section className="panels" aria-label="The five designs">
+        {DESIGN_IDS.map((id) => {
+          const st: PanelStats | null = live.current.stats(id);
+          const tight = notices(id).find((n) => n.kind === 'tight');
+          return (
+            <button type="button" key={id} className="panel" aria-pressed={picked === id} onClick={() => setPicked(id)} style={{ '--c': `var(--${id})` } as React.CSSProperties}>
+              <span className="panel-name"><i />{STORY[id].name}</span>
+              <span className="panel-hook">{STORY[id].hook}</span>
+              <canvas ref={(el) => { small.current[id] = el; }} aria-hidden />
+              <span className="panel-stats">
+                <span><b>{st?.trips ? clock(st.median) : '–'}</b>median trip</span>
+                <span><b>{st?.trips ? clock(st.p90) : '–'}</b>slowest 10%</span>
+                <span><b>{st ? count(st.waiting) : '–'}</b>on platforms</span>
+              </span>
+              {tight && <span className="badge tight">⚠ Next stop too close</span>}
+            </button>
+          );
+        })}
+      </section>
+
+      <section className="events" aria-label="Things to set off">
+        <div className="event">
+          <b>Stadium lets out</b>
+          <StationPick label="Station where the crowd appears" value={s.burst.station} names={names} onChange={(station) => setS((x) => ({ ...x, burst: { ...x.burst, station } }))} />
+          <input type="number" aria-label="Number of people" min={0} max={MAX_BURST} step={50} value={s.burst.people}
+            onChange={(e) => setS((x) => ({ ...x, burst: { ...x.burst, people: clampPeople(+e.target.value) } }))} />
+          <span>people</span>
+          <button type="button" disabled={!ready || s.burst.people < 1} onClick={letOut}>Let them out</button>
+        </div>
+        {s.travellers.map((t) => (
+          <div className="event traveller" key={t.key}>
+            <span className="glyph" aria-hidden>{GLYPH[t.shape]}</span>
+            <input className="who" aria-label="Traveller's name" maxLength={16} value={t.name} onChange={(e) => edit(t.key, { name: e.target.value })} />
+            <StationPick label={`${t.name} starts at`} value={t.origin} names={names} onChange={(origin) => edit(t.key, { origin })} />
+            <span>to</span>
+            <StationPick label={`${t.name} is going to`} value={t.dest} names={names} onChange={(dest) => edit(t.key, { dest })} />
+            <button type="button" disabled={!ready || t.origin === t.dest} title={t.origin === t.dest ? 'Already there' : undefined} onClick={() => send([t])}>Send</button>
+            <Race live={live.current} t={t} />
+          </div>
+        ))}
+        <button type="button" className="all" disabled={!ready} onClick={() => send(s.travellers)}>Send everyone</button>
+      </section>
+
+      <section className="stage" style={{ '--c': `var(--${picked})` } as React.CSSProperties}>
+        <div className="stage-head">
+          <div>
+            <h2><i />{story.name}</h2>
+            <p>{story.how}</p>
+          </div>
+          <div className="stage-view">
+            <label>Watch{' '}
+              <select value={JSON.stringify(camera)} onChange={(e) => setCamera(JSON.parse(e.target.value))}>
+                <option value={JSON.stringify({ kind: 'train' })}>{picked === 'pods' ? 'a carrier' : 'a train'}</option>
+                <optgroup label="Traveller">
+                  {s.travellers.map((t) => <option key={t.key} value={JSON.stringify({ kind: 'traveller', key: t.key })}>{t.name || 'Unnamed'}</option>)}
+                </optgroup>
+                <optgroup label="Station">
+                  {names.map((n, i) => <option key={n} value={JSON.stringify({ kind: 'station', station: i })}>{n}</option>)}
+                </optgroup>
+              </select>
+            </label>
+            <Choice label="Zoom" value={span} options={[[300, 'Near'], [600, 'Mid'], [1500, 'Far']]} onChange={setSpan} />
+          </div>
+        </div>
+        {notices(picked).map((n) => (
+          <p key={n.text} className={`notice ${n.kind}`} role="status">
+            <b>{n.kind === 'tight' ? '⚠ Next stop too close.' : n.kind === 'limit' ? '⚠ Limited.' : 'Note.'}</b> {n.text}
+            {n.kind === 'tight' && <> Needs about {Math.round(n.need!)} s; there are {Math.round(n.have!)} s.</>}
+          </p>
+        ))}
+        <canvas ref={strip} className="strip" aria-label={`Close-up of the ${story.name}, true to scale`} role="img" />
+        <div className="stage-body">
+          <canvas ref={large} className="large" aria-label={`The whole ${story.name} loop`} role="img" />
+          <div className="tune">
+            <h3>Tune the {story.name.toLowerCase()}</h3>
+            {FIELDS[picked].map((f) => (
+              <Slider key={f.key} field={f} value={valueOf(p, picked, f.key)} scale={s.scale} flag={flagged.get(f.key)} onChange={(v) => set(picked, f.key, v)} />
+            ))}
+            {picked === 'pods' && <Check checked={p.pods.sharing} onChange={(v) => set('pods', 'sharing', v)}>Strangers going to the same station share a pod</Check>}
+          </div>
+          <div className="notes">
+            <h3>For the story</h3>
+            <dl>
+              <dt>What it's like to ride</dt><dd>{story.ride}</dd>
+              <dt>What the city has to build</dt><dd>{story.city}</dd>
+              <dt>What goes wrong</dt><dd>{story.wrong}</dd>
+              <dt>A scene</dt><dd>{story.scene}</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <Compare s={s} results={results} stale={stale} onBurst={(burstOn) => setS((x) => ({ ...x, burstOn }))} names={names} basis={BASIS} />
+
+      <section className="world">
+        <h2>The line and its riders</h2>
+        <p>These apply to all five designs.</p>
+        <div className="sliders">
+          {FIELDS.world.map((f) => <Slider key={f.key} field={f} value={valueOf(p, 'world', f.key)} scale={s.scale} onChange={(v) => set('world', f.key, v)} />)}
+          <SpeedAll s={s} setS={setS} />
+          {p.crowd.shape === 'rush' && <>
+            <Slider field={FIELDS.crowd[1]} value={p.crowd.rushShare} scale={s.scale} onChange={(v) => set('crowd', 'rushShare', v)} />
+            <div className="pair"><span>Downtown stations</span>
+              <StationPick label="First downtown station" value={p.crowd.downtownA} names={names} onChange={(v) => set('crowd', 'downtownA', v)} />
+              <StationPick label="Second downtown station" value={p.crowd.downtownB} names={names} onChange={(v) => set('crowd', 'downtownB', v)} />
+            </div>
+          </>}
+          {FIELDS.crowd.slice(4).map((f) => <Slider key={f.key} field={f} value={valueOf(p, 'crowd', f.key)} scale={s.scale} onChange={(v) => set('crowd', f.key, v)} />)}
+        </div>
+        <Check checked={p.world.twoWay} onChange={(v) => set('world', 'twoWay', v)}>Trains run both ways round, with a platform for each</Check>
+        <details>
+          <summary>Prices for the {s.scale === 'city' ? 'city-size' : 'small'} line</summary>
+          <p>Round assumptions, good for comparing designs and not for budgeting one.</p>
+          <div className="sliders">
+            {FIELDS.prices.map((f) => (
+              <label className="price" key={f.key}><span>{f.label}</span>
+                <input type="number" min={f.min} max={f.max} step={f.step} value={valueOf(p, 'prices', f.key)} onChange={(e) => e.target.value !== '' && set('prices', f.key, +e.target.value)} />
+                <span>{f.unit}</span>
+              </label>
+            ))}
+          </div>
+        </details>
+      </section>
+    </div>
+  );
+}
+
+function SpeedAll({ s, setS }: { s: Settings; setS: (f: (x: Settings) => Settings) => void }) {
+  const p = s[s.scale];
+  const speeds = DESIGN_IDS.map((id) => p[id].speed);
+  const same = speeds.every((v) => v === speeds[0]);
+  const field = { ...FIELDS.subway[0], label: same ? 'Cruise speed, all designs' : 'Cruise speed, all designs (now mixed)' };
+  return <Slider field={field} value={speeds[0]} scale={s.scale} onChange={(v) => setS((x) => DESIGN_IDS.reduce((y, id) => change(y, id, 'speed', v), x))} />;
+}
+
+/** Who got there first, for one traveller's latest trip. */
+function Race({ live, t }: { live: Live; t: Traveller }) {
+  const runs = DESIGN_IDS.map((id) => ({ id, r: live.latest(id, t.key) })).filter((x) => x.r);
+  if (!runs.length) return null;
+  const time = (x: (typeof runs)[number]) => (x.r!.state === 'done' ? x.r!.tEnd : live.t) - x.r!.t0;
+  runs.sort((a, b) => Number(b.r!.state === 'done') - Number(a.r!.state === 'done') || time(a) - time(b));
+  return (
+    <ol className="race">
+      {runs.map((x) => (
+        <li key={x.id} className={x.r!.state === 'done' ? 'done' : ''}>
+          <i style={{ background: `var(--${x.id})` }} />{STORY[x.id].name} <b>{x.r!.state === 'done' ? clock(time(x)) : x.r!.state === 'platform' ? 'waiting' : 'aboard'}</b>
+        </li>
+      ))}
+    </ol>
+  );
+}
