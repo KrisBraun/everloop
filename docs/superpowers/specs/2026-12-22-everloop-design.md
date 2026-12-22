@@ -48,26 +48,30 @@ engine, settings and random seed drive both the animation and the statistics.
 
 ## The world
 
-One closed loop, evenly spaced stations with invented names, two tracks running in opposite
-directions. Riders take the shorter way round. The two directions are mirror images, so
-**only one direction is simulated and drawn**: trips are 1 to half-the-loop hops, with
-half-loop trips split between directions. Costs and capacity count both directions, and the
-page says this. A one-way option removes the second track and allows trips of any length.
-It keeps the city's total ridership, so all 6,000 riders/hour move onto the one track and the
-default subway is overloaded. That is a real result, not a bug **(my call)**.
+One closed loop, evenly spaced stations with invented names, and in **every design two tracks
+running in opposite directions with a platform for each** (the author's decision). Both directions
+are simulated and drawn. Riders take whichever way is quicker, and someone who misses a stop can
+cross over and come back. A one-way option removes the second track to show what it saves in cost
+and loses in trip time; total ridership stays the same, so the default subway is overloaded.
 
 | Shared setting | Default |
 |---|---|
 | Stations / spacing | 12 / 1,000 m |
 | Cruise speed (all designs, individually adjustable) | 20 m/s (72 km/h) |
 | Comfortable acceleration and braking | 1.1 m/s² |
-| Demand | 3,000 riders/hour in the drawn direction |
-| Demand shape | even, or rush hour (half of trips head to 2 downtown stations) |
+| Total demand | 6,000 riders/hour across both directions |
+| Demand shape | even, or rush hour: a chosen share of trips head to chosen downtown stations |
 | Group sizes | 1: 70%, 2: 20%, 3: 6%, 4: 4% |
 
 **Same crowd everywhere.** One seeded stream of riders (time, origin, destination, group) is
-fed to every design, so each person has a twin in every panel. Pressing **"The stadium lets
-out"** drops a burst of 300 riders at one station in all designs.
+fed to every design, so each person has a twin in every panel. Volume, shape and group sizes are all
+adjustable. Trips are drawn from an origin-to-destination table, so directional commutes can be
+added later without changing the simulation.
+
+**Things you trigger.** Each has its own button and fires in all designs at once:
+- **Stadium lets out:** pick a station and a number of people (default 300).
+- **Named travellers:** each has a name, shape, start and destination, and their own Send button. A
+  "Send all" button is there for races.
 
 **What makes the comparison fair (my call).** Same riders, cruise speed and comfort limits,
 and about the same wait between trains: one every ~3 minutes. That takes 6 subway trains but
@@ -77,11 +81,11 @@ states this basis next to the comparison. Fleet sizes stay adjustable, so anyone
 another basis, such as equal cost.
 
 **Scale presets.** *Sketch* (default) uses small vehicles and one dot per person. *City* has
-20,000 riders/hour in the drawn direction. Big trains get cheaper per person with scale and pods
+40,000 riders/hour across both directions. Big trains get cheaper per person with scale and pods
 don't, so Sketch costs alone would mislead. Cost and energy charts therefore always show
 **both scales, City first**, whichever one is being animated **(my call)**.
 
-| Starting settings | Sketch | City |
+| Starting settings, each direction | Sketch | City |
 |---|---|---|
 | Subway, skip-stop | 6 trains of 2 cars x 40 people | 6 trains of 4 cars x 150 |
 | Collector | 3 trains of 2 x 40; collectors hold 40 | 3 trains of 4 x 150; collectors hold 150 |
@@ -132,23 +136,27 @@ dock, and detaches at the right station. Spare pods ride empty to stations that 
 - Tunables: carriers, docks per carrier, berths per station, fleet size, share of 4-person
   pods, loading time, sharing, speed.
 
-**One rule for missed stops.** If a doorway is too crowded, the next car is full, or there
-isn't time to walk there, the rider stays aboard and goes round again. It's simple, honest and
-good story material. If the vehicle itself leaves the train and drops them at the wrong station
-(a slip car, or a collector they couldn't cross from), they step out, join the front of the queue
-there and try again. Their trip clock keeps running **(my call)**. The page warns when settings make some trips impossible to do directly.
+**One rule for missed stops.** If a doorway is too crowded, the next car is full, or there isn't time
+to walk there, the rider gets off at the next station they can, joins the front of the right queue
+(usually the opposite platform) and continues by the quickest route. In the one-way option that means
+another lap. Their trip clock keeps running.
+
+**Too little time for neighbouring stations.** When settings leave too little time to get off at the
+next station, the page highlights it clearly on the design's panel and beside the setting that caused it,
+saying how many seconds are needed and available. Riders making those trips take the quickest workable
+route. The first version only highlights this; dedicated fixes come later.
 
 ## What gets measured
 
 **Trip time** runs from entering the platform to stepping out at the destination: average,
-median, P10 and P90, split into waiting, riding and extra laps. Ride time between
+median, P10 and P90, split into waiting, riding and missed-stop detours. Ride time between
 neighbouring stations is shown separately. After a warm-up, the simulation tracks an hour of arrivals and
 lets them finish. Anyone still stuck counts at their time so far and is reported.
 
 **Live numbers and the standard hour (my call).** Numbers inside each loop panel come from the
 animation itself: waiting now, and trip times so far. The Compare charts describe a standard hour
 run in the background, and are labelled that way. Pressing the stadium button also reruns that
-hour with the burst in it, and the charts are labelled "with stadium crowd". Race travellers take up
+hour with the same burst in it, and the charts are labelled "with stadium crowd". Race travellers take up
 real space in the animation but never enter the statistics.
 
 **Capacity** is the highest demand a design carries before platform crowds keep growing,
@@ -167,7 +175,7 @@ against public sources for order of magnitude only.
 
 ```
 +--------------------------------------------------------------------------+
-| EVERLOOP   [Play] 1x 10x 30x   Crowd ---o---  [Stadium lets out]  [Share] |
+| EVERLOOP   [Play] 1x 10x 30x   Crowd ---o---                      [Share] |
 +--------------------------------------------------------------------------+
 |  Subway     Skip-stop    Collector    Slip train    Pods                 |
 |  (loop)     (loop)       (loop)       (loop)        (loop)               |
@@ -176,7 +184,8 @@ against public sources for order of magnitude only.
 | CLOSE-UP: track unrolled at true scale, people visible inside vehicles   |
 |  station ▪▪▪   →[::*:]→   [::::][::::][:◆::][::::] →→→   ▪▪ station      |
 +--------------------------------------------------------------------------+
-| RACE: ★ Mara  ◆ Ives  ▲ Teo   from [Harbour] to [Museum]  [Send them]     |
+| STADIUM: at [Harbour] number [300]  [Let out]                             |
+| ★ Mara [Harbour]>[Museum] [Send]   ◆ Ives [..]>[..] [Send]   [Send all]   |
 |  1st Pods 6:10   2nd Slip train 7:02   ...                               |
 +--------------------------------------------------------------------------+
 | COMPARE: trip-time ranges | crowding curve | capital | running | energy    |
@@ -187,8 +196,8 @@ against public sources for order of magnitude only.
 
 - **Loops:** platform crowds pile up as dots outside each station and vehicles visibly fill.
   Vehicles are drawn larger than life on the loop; the close-up is at true scale.
-- **Race:** named travellers with unique shapes start the same trip at the same moment
-  in all five designs. Names, origin and destination are editable. The close-up can follow one.
+- **Travellers:** each named person has a unique shape and is sent separately, leaving at the same
+  moment in all five designs. Finishing order is shown per person. The close-up can follow one.
   They're excluded from the statistics.
 - **Compare:** updates within about a second of a slider change; the capacity sweep may
   take a few seconds and shows that it is working.
@@ -196,6 +205,18 @@ against public sources for order of magnitude only.
   wrong, and a scene seed. Written text, editable in one file.
 - **Share:** all settings live in the page address, so a link reproduces a scenario,
   including the stadium burst and the race line-up, though not the exact moments they were pressed.
+
+## Later ideas, not in the first version
+
+- **One-way fast loop with a moving sidewalk running the other way.** Cheaper than a second track.
+  Rough check: walking on a normal moving sidewalk is about 2 m/s, so one stop back takes ~8 min against
+  ~11 min riding 11 stops round. For two or more stops back, the train already wins. A faster
+  sidewalk or faster loop shifts this.
+- Directional commutes by time of day.
+- Design fixes for neighbouring-station trips at high speed.
+
+Rider routing should treat ways of getting between stations as a general list of links, so a
+sidewalk can be added as one more link.
 
 ## Constraints and builder's calls
 
