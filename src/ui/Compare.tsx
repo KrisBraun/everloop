@@ -5,7 +5,7 @@ import { DESIGN_IDS, type DesignId } from '../sim/types';
 import type { Settings } from '../state';
 import { Bars, ByDistance, type CostMap, CrowdCurve, TripRanges } from './charts';
 import { Check } from './controls';
-import { clock, count, money } from './format';
+import { clock, count, fare, money, share, watts } from './format';
 import type { Results } from './results';
 
 const SIZE: Record<Scale, string> = { city: 'City size', sketch: 'Small line' };
@@ -23,7 +23,7 @@ export function Compare({ s, results, stale, onBurst, names, basis }: { s: Setti
     <section className="compare">
       <div className="compare-head">
         <h2>How they compare</h2>
-        <Headline now={now} />
+        <Headline now={now} riders={s[s.scale].crowd.perHour} />
         <p>{basis}</p>
         <Check checked={s.burstOn} onChange={onBurst}>Include the stadium crowd in these charts</Check>
       </div>
@@ -46,11 +46,16 @@ export function Compare({ s, results, stale, onBurst, names, basis }: { s: Setti
 }
 
 /** One plain sentence with the main result. */
-function Headline({ now }: { now: Results['sketch'] }) {
+function Headline({ now, riders }: { now: Results['sketch']; riders: number }) {
   const all = DESIGN_IDS.filter((id) => now[id]);
   if (all.length < DESIGN_IDS.length) return <p className="headline">Working it out…</p>;
   const mid = (id: DesignId) => now[id]!.hour.trip.p50;
-  const swamped = all.filter((id) => now[id]!.hour.stuck > 20);
+  if (all.every((id) => now[id]!.hour.trip.n === 0)) return <p className="headline">Nobody is travelling. Add some riders to compare the designs.</p>;
+  const over = (id: DesignId) => {
+    const c = now[id]!.capacity;
+    return !!c && !now[id]!.sweeping && !c.atLeast && riders > c.perHour * 1.03;
+  };
+  const swamped = all.filter((id) => now[id]!.hour.stuck > 20 || over(id));
   const coping = all.filter((id) => !swamped.includes(id));
   if (!coping.length) return <p className="headline">None of the five can keep up with this many people. Crowds grow for as long as they keep coming.</p>;
   const best = coping.sort((a, b) => mid(a) - mid(b))[0];
@@ -76,11 +81,11 @@ function CostRow({ scale, data, busy, riders }: { scale: Scale; data: CostMap; b
         })} />
         <Bars title="Cost to run, per year" busy={busy} rows={ids.map((id) => {
           const { yearly: y, perTrip } = data[id]!;
-          return { id, value: y.total, text: money(y.total), tip: <><b>{STORY[id].name}</b><span>Electricity {money(y.energy)}</span><span>Vehicle upkeep {money(y.vehicles)}</span><span>Track upkeep {money(y.track)}</span><span>Staff and stations {money(y.staff)}</span><span>${perTrip.toFixed(2)} a trip with building costs</span></> };
+          return { id, value: y.total, text: money(y.total), tip: <><b>{STORY[id].name}</b><span>Electricity {money(y.energy)}</span><span>Vehicle upkeep {money(y.vehicles)}</span><span>Track upkeep {money(y.track)}</span><span>Staff and stations {money(y.staff)}</span><span>{fare(perTrip)} a trip with building costs</span></> };
         })} />
         <Bars title="Energy, per person per km" busy={busy} rows={ids.map((id) => {
           const c = data[id]!;
-          return { id, value: c.kWhPerPersonKm, text: `${Math.round(c.kWhPerPersonKm * 1000)} Wh`, tip: <><b>{STORY[id].name}</b><span>{Math.round(c.kWhPerPersonKm * 1000)} Wh per person per km</span><span>{c.gwhPerYear.toFixed(1)} GWh a year</span></> };
+          return { id, value: c.kWhPerPersonKm, text: watts(c.kWhPerPersonKm), tip: <><b>{STORY[id].name}</b><span>{watts(c.kWhPerPersonKm)} per person per km</span><span>{c.gwhPerYear.toFixed(1)} GWh a year</span></> };
         })} />
       </div>
     </>
@@ -96,7 +101,7 @@ function Table({ now, cost, scale }: { now: Results['sketch']; cost: Record<Scal
     ['Slowest 10% (P90)', (id) => clock(now[id]!.hour.trip.p90)],
     ['Average wait before moving', (id) => clock(now[id]!.hour.wait)],
     ['Time aboard to the next station', (id) => clock(now[id]!.hour.nextStop)],
-    ['Missed a stop or doubled back', (id) => `${(now[id]!.hour.detours * 100).toFixed(1)}%`],
+    ['Missed a stop or doubled back', (id) => share(now[id]!.hour.detours)],
     ['Still travelling an hour later', (id) => count(now[id]!.hour.stuck)],
     ['Capacity, riders an hour', (id) => (now[id]!.capacity ? count(now[id]!.capacity!.perHour) : '…')],
     ...(['city', 'sketch'] as const).flatMap((sc): [string, (id: DesignId) => string][] => {
@@ -106,8 +111,8 @@ function Table({ now, cost, scale }: { now: Results['sketch']; cost: Record<Scal
         [`${SIZE[sc]}: of which side track, junctions`, get((c) => money(c.capital.sideTrack + c.capital.junctions))],
         [`${SIZE[sc]}: run, per year`, get((c) => money(c.yearly.total))],
         [`${SIZE[sc]}: of which electricity`, get((c) => money(c.yearly.energy))],
-        [`${SIZE[sc]}: energy per person per km`, get((c) => `${Math.round(c.kWhPerPersonKm * 1000)} Wh`)],
-        [`${SIZE[sc]}: cost per trip, all in`, get((c) => `$${c.perTrip.toFixed(2)}`)],
+        [`${SIZE[sc]}: energy per person per km`, get((c) => watts(c.kWhPerPersonKm))],
+        [`${SIZE[sc]}: cost per trip, all in`, get((c) => fare(c.perTrip))],
       ];
     }),
   ];

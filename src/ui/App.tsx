@@ -78,9 +78,12 @@ export function App() {
       if (what !== shown) closeup.reset();
       shown = what;
       if (L.ready) {
-        for (const id of DESIGN_IDS) if (small.current[id]) drawLoop(small.current[id]!, L.engines.get(id)!, L.t, theme, null);
-        const e = L.engines.get(v.picked)!;
-        if (v.names.length === e.S) {
+        for (const id of DESIGN_IDS) {
+          const e = L.engines.get(id);
+          if (small.current[id] && e) drawLoop(small.current[id]!, e, L.t, theme, null);
+        }
+        const e = L.engines.get(v.picked);
+        if (e && v.names.length === e.S) {
           if (large.current) drawLoop(large.current, e, L.t, theme, v.names);
           if (strip.current) closeup.draw(strip.current, e, L.t, theme, v.camera, v.span, v.names, dt);
         }
@@ -160,6 +163,7 @@ export function App() {
                 <span><b>{st?.trips ? clock(st.p90) : '–'}</b>slowest 10%</span>
                 <span><b>{st ? count(st.waiting) : '–'}</b>on platforms</span>
               </span>
+              {live.current.failed.has(id) && <span className="badge">⚠ Can't run with these settings</span>}
               {tight && <span className="badge tight">⚠ Next stop too close</span>}
             </button>
           );
@@ -258,7 +262,7 @@ export function App() {
         <Check checked={p.world.twoWay} onChange={(v) => set('world', 'twoWay', v)}>Trains run both ways round, with a platform for each</Check>
         <details>
           <summary>Prices for the {s.scale === 'city' ? 'city-size' : 'small'} line</summary>
-          <p>Round assumptions, good for comparing designs and not for budgeting one.</p>
+          <p>Round assumptions, good for comparing designs and not for budgeting one. Pod carriers hold nobody, so they are assumed to run without staff.</p>
           <div className="sliders">
             {FIELDS.prices.map((f) => (
               <label className="price" key={f.key}><span>{f.label}</span>

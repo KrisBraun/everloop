@@ -90,7 +90,7 @@ don't, so Sketch costs alone would mislead. Cost and energy charts therefore alw
 | Subway, skip-stop | 6 trains of 2 cars x 40 people | 6 trains of 4 cars x 150 |
 | Collector | 3 trains of 2 x 40; collectors hold 40 | 3 trains of 4 x 150; collectors hold 150 |
 | Slip train | 3 trains of 4 x 40 | 3 trains of 3 x 150 |
-| Pods | 12 carriers of 16 docks | near-continuous chain of carriers |
+| Pods | 12 carriers of 16 docks | 34 carriers of 40 docks, filling over half the loop |
 
 The slip train can't simply get longer, because neighbouring-stop riders would run out of time to
 walk through it. It grows by running more often. The builder may adjust these numbers if testing
@@ -126,7 +126,9 @@ will drop at their stop.
 - Neighbouring-station trips require walking C-1 cars in the coupled time (about 32 s). Four
   12 m cars at 1.3 m/s needs about 28 s, so it just works. At 25 m/s it doesn't.
 - Everyone for a stop must fit in one car.
-- Tunables: core trains, cars per train, car capacity, walking speed, speed.
+- Cars board to 90% by default. Added after testing: with completely full cars nobody can get past, and an
+  overloaded train seizes up. The share is adjustable.
+- Tunables: core trains, cars per train, car capacity, room kept free, walking speed, speed.
 
 **5. Pods.** Carriers with docks circulate without stopping and hold no people. Parties
 board 2- or 4-person pods at station berths and choose a destination. The pod accelerates, takes a free

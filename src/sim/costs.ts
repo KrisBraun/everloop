@@ -8,7 +8,6 @@ export interface CostResult {
   yearly: { energy: number; vehicles: number; track: number; staff: number; total: number };
   perKm: number;
   perTrip: number;
-  runningPerTrip: number;
   kWhPerPersonKm: number;
   gwhPerYear: number;
   sideTrackShare: number;
@@ -32,7 +31,7 @@ export function costs(id: DesignId, p: Params, h: HourResult): CostResult {
   capital.total = capital.mainTrack + capital.sideTrack + capital.stations + capital.junctions + capital.vehicles;
   const yearly = {
     energy: (h.kWh * $.busyHours * $.energy) / 1e6,
-    vehicles: ((h.carKm * $.carKm + h.podKm * $.podKm) * $.busyHours) / 1e6,
+    vehicles: ((h.carKm * $.carKm + h.podKm * $.podKm + h.dockKm * $.dockKm) * $.busyHours) / 1e6,
     track: (tracks.main + tracks.side) * $.trackKm,
     staff: p.world.stations * $.stationYear + fleet.coreTrains * $.trainYear,
     total: 0,
@@ -44,9 +43,9 @@ export function costs(id: DesignId, p: Params, h: HourResult): CostResult {
   return {
     capital, yearly,
     perKm: capital.total / ((p.world.stations * p.world.spacing) / 1000),
-    perTrip: ((capital.total * payback + yearly.total) * 1e6) / trips,
-    runningPerTrip: (yearly.total * 1e6) / trips,
-    kWhPerPersonKm: h.kWh / h.passengerKm,
+    // With no riders these are NaN, which the page shows as a dash.
+    perTrip: trips === 0 ? NaN : ((capital.total * payback + yearly.total) * 1e6) / trips,
+    kWhPerPersonKm: h.passengerKm === 0 ? NaN : h.kWh / h.passengerKm,
     gwhPerYear: (h.kWh * $.busyHours) / 1e6,
     sideTrackShare: tracks.main ? tracks.side / tracks.main : 0,
   };

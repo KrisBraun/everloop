@@ -5,7 +5,7 @@ export type Scale = 'sketch' | 'city';
 export interface TrainParams { speed: number; trains: number; cars: number; carCap: number; dwell: number }
 export interface SkipParams extends TrainParams { skipOneIn: number }
 export interface CollectorParams { speed: number; trains: number; cars: number; carCap: number; collectorCap: number; dockFlow: number; minDock: number }
-export interface SlipParams { speed: number; trains: number; cars: number; carCap: number; walk: number }
+export interface SlipParams { speed: number; trains: number; cars: number; carCap: number; walk: number; spare: number }
 export interface PodParams { speed: number; carriers: number; docks: number; berths: number; fleet: number; share4: number; load: number; sharing: boolean }
 
 export interface Params {
@@ -44,6 +44,7 @@ export interface Prices {
   energy: number; // $ per kWh
   carKm: number; // $ upkeep per car-km
   podKm: number; // $ upkeep per pod-km
+  dockKm: number; // $ upkeep per carrier dock per km; about the same per tonne as rail cars
   trackKm: number; // $M upkeep per track-km per year
   stationYear: number; // $M staff and upkeep per station per year
   trainYear: number; // $M staff per core train per year
@@ -83,16 +84,16 @@ export function defaultParams(scale: Scale = 'sketch'): Params {
     subway: { speed: 20, trains: 6, cars, carCap: cap, dwell: 25 },
     skip: { speed: 20, trains: 6, cars, carCap: cap, dwell: 25, skipOneIn: 3 },
     collector: { speed: 20, trains: 3, cars, carCap: cap, collectorCap: cap, dockFlow: city ? 10 : 3, minDock: 25 },
-    slip: { speed: 20, trains: 3, cars: city ? 3 : 4, carCap: cap, walk: 1.3 },
+    slip: { speed: 20, trains: 3, cars: city ? 3 : 4, carCap: cap, walk: 1.3, spare: 10 },
     pods: {
-      speed: 20, carriers: city ? 30 : 12, docks: city ? 30 : 16,
-      berths: city ? 60 : 12, fleet: city ? 3600 : 540, share4: 25, load: 20, sharing: false,
+      speed: 20, carriers: city ? 34 : 12, docks: city ? 40 : 16,
+      berths: city ? 80 : 12, fleet: city ? 5000 : 540, share4: 25, load: 20, sharing: false,
     },
     prices: city
       ? { mainTrack: 55, sideTrack: 45, station: 120, junction: 8, car: 3, pod: 0.12, dock: 0.06, berth: 0.8, podTrack: 0.7,
-          energy: 0.12, carKm: 3, podKm: 0.15, trackKm: 0.5, stationYear: 3, trainYear: 1, busyHours: 3600, years: 40, interest: 3 }
+          energy: 0.12, carKm: 3, podKm: 0.15, dockKm: 0.03, trackKm: 0.5, stationYear: 3, trainYear: 1, busyHours: 3600, years: 40, interest: 3 }
       : { mainTrack: 35, sideTrack: 28, station: 30, junction: 5, car: 1.5, pod: 0.12, dock: 0.06, berth: 0.8, podTrack: 0.8,
-          energy: 0.12, carKm: 1.5, podKm: 0.15, trackKm: 0.3, stationYear: 0.8, trainYear: 1, busyHours: 3600, years: 40, interest: 3 },
+          energy: 0.12, carKm: 1.5, podKm: 0.15, dockKm: 0.04, trackKm: 0.3, stationYear: 0.8, trainYear: 1, busyHours: 3600, years: 40, interest: 3 },
   };
 }
 
@@ -127,13 +128,14 @@ export const FIELDS: Record<'world' | 'crowd' | 'prices' | DesignId, Field[]> = 
     { key: 'dockFlow', label: 'Crossing rate, each way', min: 0.5, max: 20, step: 0.5, unit: 'people/s' },
     { key: 'minDock', label: 'Shortest acceptable docking', min: 5, max: 60, step: 1, unit: 's' },
   ],
-  slip: [speed, trains(12), cars(2), carCap, { key: 'walk', label: 'Walking speed inside the train', min: 0.6, max: 2.5, step: 0.1, unit: 'm/s' }],
+  slip: [speed, trains(12), cars(2), carCap, { key: 'walk', label: 'Walking speed inside the train', min: 0.6, max: 2.5, step: 0.1, unit: 'm/s' },
+    { key: 'spare', label: 'Room kept free when boarding', min: 0, max: 60, step: 5, unit: '%' }],
   pods: [
     speed,
     { key: 'carriers', label: 'Carriers each way', min: 1, max: 60, step: 1, int: true },
     { key: 'docks', label: 'Docks per carrier', min: 2, max: 40, step: 1, int: true },
-    { key: 'berths', label: 'Loading berths per station', min: 2, max: 100, step: 2, int: true },
-    { key: 'fleet', label: 'Pods in the fleet', min: 20, max: 6000, step: 20, int: true },
+    { key: 'berths', label: 'Loading berths per station', min: 2, max: 160, step: 2, int: true },
+    { key: 'fleet', label: 'Pods in the fleet', min: 20, max: 10000, step: 20, int: true },
     { key: 'share4', label: 'Four-seat pods', min: 0, max: 100, step: 5, unit: '%' },
     { key: 'load', label: 'Time to board a pod', min: 5, max: 60, step: 1, unit: 's' },
   ],
@@ -150,6 +152,7 @@ export const FIELDS: Record<'world' | 'crowd' | 'prices' | DesignId, Field[]> = 
     { key: 'energy', label: 'Electricity', min: 0, max: 1, step: 0.01, unit: '$/kWh' },
     { key: 'carKm', label: 'Rail car upkeep', min: 0, max: 20, step: 0.1, unit: '$/km' },
     { key: 'podKm', label: 'Pod upkeep', min: 0, max: 5, step: 0.01, unit: '$/km' },
+    { key: 'dockKm', label: 'Carrier upkeep, per dock', min: 0, max: 1, step: 0.01, unit: '$/km' },
     { key: 'trackKm', label: 'Track upkeep', min: 0, max: 5, step: 0.05, unit: '$M/km/yr' },
     { key: 'stationYear', label: 'Station running cost', min: 0, max: 20, step: 0.1, unit: '$M/yr' },
     { key: 'trainYear', label: 'Staff per core train', min: 0, max: 10, step: 0.1, unit: '$M/yr' },

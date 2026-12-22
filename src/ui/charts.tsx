@@ -48,7 +48,7 @@ const useWidth = (wide: number) =>
 export function TripRanges({ data, busy, note }: { data: Partial<Record<DesignId, Result>>; busy: boolean; note: string }) {
   const W = useWidth(660);
   const [tip, setTip] = useState<Tip>(null);
-  const rows = DESIGN_IDS.filter((id) => data[id]);
+  const rows = DESIGN_IDS.filter((id) => data[id]?.hour.trip.n);
   const top = Math.max(60, ...rows.map((id) => data[id]!.hour.trip.p90)) / 60;
   const { max, step } = niceMax(top, 5);
   const x = (s: number) => LEFT + (s / 60 / max) * (W - LEFT - 40);
@@ -186,8 +186,9 @@ export function ByDistance({ data, busy }: { data: Partial<Record<DesignId, Resu
 
 export interface BarRow { id: DesignId; value: number; part?: number; text: string; tip: ReactNode }
 
-export function Bars({ title, note, rows, busy, partLabel, wide }: { wide?: boolean; title: string; note?: string; rows: BarRow[]; busy?: boolean; partLabel?: string }) {
+export function Bars({ title, note, rows: given, busy, partLabel, wide }: { wide?: boolean; title: string; note?: string; rows: BarRow[]; busy?: boolean; partLabel?: string }) {
   const [tip, setTip] = useState<Tip>(null);
+  const rows = given.filter((r) => Number.isFinite(r.value));
   const max = Math.max(1e-9, ...rows.map((r) => r.value));
   const w = useWidth(wide ? 660 : 450);
   const row = 30;

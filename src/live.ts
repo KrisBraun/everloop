@@ -1,32 +1,37 @@
 import { Engine } from './sim/engine';
 import type { Params } from './sim/params';
-import type { Burst } from './sim/standardHour';
+import { warmup, type Burst } from './sim/standardHour';
 import { quantile } from './sim/stats';
 import { DESIGN_IDS, type DesignId, type Rider, type Traveller } from './sim/types';
 
-/** The animation starts here, once platforms and vehicles look like an ordinary day. */
-const START = 1500;
-/** Trips ending before this are left out: early on, only short ones have had time to finish. */
-const SETTLED = 900;
 const RECENT = 1500;
 
 export interface PanelStats { waiting: number; median: number; p90: number; trips: number }
 
 /** The five running simulations, kept on one clock. */
 export class Live {
-  t = START;
+  t = 0;
+  /** Designs that can't run at all with the current settings. */
+  failed = new Set<DesignId>();
   engines = new Map<DesignId, Engine>();
   ready = false;
   /** Bumped on restart, so views can forget old positions. */
   run = 0;
   private todo: DesignId[] = [];
   private params: Params | null = null;
+  /** Trips ending before this are left out: early on, only short ones have had time to finish. */
+  private settled = 0;
+  /** The animation starts here, once platforms and vehicles look like an ordinary day. */
+  private start = 0;
 
   restart(p: Params) {
     this.params = p;
     this.engines.clear();
     this.todo = [...DESIGN_IDS];
-    this.t = START;
+    this.failed.clear();
+    this.settled = warmup(p) * 0.75;
+    this.start = warmup(p) + 300;
+    this.t = this.start;
     this.ready = false;
     this.run++;
   }
@@ -38,10 +43,18 @@ export class Live {
     if (!this.ready) {
       while (this.todo.length && performance.now() < stop) {
         const id = this.todo[0];
-        const e = this.engines.get(id) ?? new Engine(id, this.params!);
-        this.engines.set(id, e);
-        while (e.t < START && performance.now() < stop) e.advanceTo(Math.min(START, e.t + 20));
-        if (e.t >= START) this.todo.shift();
+        try {
+          const e = this.engines.get(id) ?? new Engine(id, this.params);
+          this.engines.set(id, e);
+          while (e.t < this.start && performance.now() < stop) e.advanceTo(Math.min(this.start, e.t + 20));
+          if (e.t >= this.start) this.todo.shift();
+        } catch (err) {
+          // One design failing mustn't stop the other four.
+          console.error(id, err);
+          this.engines.delete(id);
+          this.failed.add(id);
+          this.todo.shift();
+        }
       }
       this.ready = !this.todo.length;
       return;
@@ -78,7 +91,7 @@ export class Live {
   stats(id: DesignId): PanelStats | null {
     const e = this.engines.get(id);
     if (!e || !this.ready) return null;
-    const trips = e.finished.slice(-RECENT).filter((r) => !r.vip && r.tEnd >= SETTLED).map((r) => r.tEnd - r.t0).sort((a, b) => a - b);
+    const trips = e.finished.slice(-RECENT).filter((r) => !r.vip && r.tEnd >= this.settled).map((r) => r.tEnd - r.t0).sort((a, b) => a - b);
     return { waiting: e.waiting, median: quantile(trips, 0.5), p90: quantile(trips, 0.9), trips: trips.length };
   }
 }

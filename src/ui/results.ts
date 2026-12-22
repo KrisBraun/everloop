@@ -55,6 +55,8 @@ export function useResults(s: Settings): { results: Results; stale: Set<string> 
           };
           worker.onerror = (err) => {
             console.error(slot, err.message);
+            // Old results would look current, so drop them.
+            setResults((r) => ({ ...r, [scale]: { ...r[scale], [id]: undefined } }));
             finish();
           };
           worker.postMessage({ id, params: p, burst, sweep: active } satisfies Job);

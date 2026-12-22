@@ -24,13 +24,22 @@ export interface HourResult {
   passengerKm: number;
   carKm: number;
   podKm: number;
+  dockKm: number;
   fleet: Fleet;
   tracks: Tracks;
 }
 
-export const WARM = 1200;
 const WINDOW = 3600;
-const TAIL = 3600;
+
+/**
+ * Seconds before the line looks like an ordinary day: long enough for the slowest trips to have
+ * finished. Depends only on the line, so every design is judged on exactly the same people.
+ */
+export function warmup(p: Params): number {
+  const { stations, spacing, twoWay } = p.world;
+  const farthest = twoWay ? stations / 2 : stations - 1;
+  return Math.max(1200, Math.ceil((1.35 * farthest * (spacing / 10 + 45)) / 60) * 60);
+}
 
 /** Shortest way round, whatever route the rider actually took. */
 export const shortestHops = (r: Rider, S: number, twoWay: boolean) => {
@@ -38,9 +47,11 @@ export const shortestHops = (r: Rider, S: number, twoWay: boolean) => {
   return twoWay ? Math.min(d, S - d) : d;
 };
 
-/** Follows everyone who arrives in one hour, after a 20-minute warm-up. */
+/** Follows everyone who arrives in one hour, after a warm-up. */
 export function standardHour(id: DesignId, p: Params, burst: Burst | null = null): HourResult {
   const e = new Engine(id, p);
+  const WARM = warmup(p);
+  const TAIL = Math.max(3600, WARM * 2);
   e.advanceTo(WARM);
   const m = e.meter;
   const before = { ...m };
@@ -51,6 +62,7 @@ export function standardHour(id: DesignId, p: Params, burst: Burst | null = null
   };
   const carKm = m.carKm - before.carKm;
   const podKm = m.podKm - before.podKm;
+  const dockKm = m.dockKm - before.dockKm;
 
   const inWindow = (r: Rider) => r.t0 >= WARM && r.t0 < WARM + WINDOW && !r.vip;
   const inside = () => [...e.queues.flat(2), ...e.vehicles().flatMap((v) => v.car?.people() ?? [])].filter(inWindow);
@@ -75,6 +87,6 @@ export function standardHour(id: DesignId, p: Params, burst: Burst | null = null
     tripsPerHour: delivered.length,
     kWh: used.starting + used.rolling + used.hotel, kWhParts: used,
     passengerKm: (delivered.reduce((s, r) => s + shortestHops(r, e.S, twoWay), 0) * spacing) / 1000,
-    carKm, podKm, fleet: e.fleet, tracks: e.tracks,
+    carKm, podKm, dockKm, fleet: e.fleet, tracks: e.tracks,
   };
 }

@@ -102,6 +102,7 @@ export class Pods implements Design {
     const { docks } = e.p.pods;
     for (const c of this.carriers) {
       e.meter.run(docks * POD.dockTare, 4 + 0.05 * docks * POD.pitch, v, v * DT);
+      e.meter.dockKm += (docks * v * DT) / 1000;
       while (this.passTime(c, c.next) <= t) this.pass(c, c.next++);
     }
     const done = v / e.p.world.accel;
@@ -129,8 +130,7 @@ export class Pods implements Design {
       Object.assign(pod, { state: 'moving', lane: c.lane, startK: k, hops, t0, dock: j, alightK: mod(k + hops, e.S), station: e.station(c.lane, k + hops) });
       const kg = (pod.type ? POD.tare4 : POD.tare2) + pod.car.n * RIDER_KG;
       const d = hops * e.p.world.spacing;
-      e.meter.start(kg, this.v);
-      e.meter.run(kg, 0.35, this.v, d);
+      e.meter.hop(kg, 0.35, this.v, e.p.world.accel, d);
       e.meter.podKm += d / 1000;
     };
 

@@ -37,9 +37,11 @@ export class Collector implements Design {
     const { accel: a, spacing } = e.p.world;
     const v = (this.v = coreSpeed(e, q.speed, this.notices));
     let reach = 1;
-    while ((reach * spacing) / v - v / a < q.minDock) reach++;
+    while ((reach * spacing) / v - v / a < q.minDock && reach < e.S - 1) reach++;
     this.reach = reach;
     this.dockTime = (reach * spacing) / v - v / a;
+    if (this.dockTime < q.minDock)
+      this.notices.push({ kind: 'limit', field: 'minDock', text: `The loop is too short to dock for ${q.minDock} s. Docking for ${Math.round(this.dockTime)} s.` });
     if (reach > 1)
       this.notices.push({
         kind: 'tight', field: 'speed', need: q.minDock, have: Math.max(0, spacing / v - v / a),
@@ -112,8 +114,7 @@ export class Collector implements Design {
             e.depart(r);
           }
           const kg = e.phys.carTare + next.car.n * RIDER_KG;
-          e.meter.start(kg, v);
-          e.meter.run(kg, trainDrag(1, e.phys.carLen) / 2, v, this.reach * spacing);
+          e.meter.hop(kg, trainDrag(1, e.phys.carLen) / 2, v, accel, this.reach * spacing);
           e.meter.carKm += (this.reach * spacing) / 1000;
         }
         const people = this.core[li][i].reduce((n, c) => n + c.n, 0);

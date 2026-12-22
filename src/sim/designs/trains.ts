@@ -159,8 +159,7 @@ export class Trains implements Design {
       }
     const kg = q.cars * e.phys.carTare + people * RIDER_KG;
     const d = (mod(stop.next - stop.k - 1, e.S) + 1) * e.p.world.spacing;
-    e.meter.start(kg, Math.min(q.speed, Math.sqrt(d * e.p.world.accel)));
-    e.meter.run(kg, trainDrag(q.cars, e.phys.carLen), q.speed, d);
+    e.meter.hop(kg, trainDrag(q.cars, e.phys.carLen), q.speed, e.p.world.accel, d);
     e.meter.carKm += (q.cars * d) / 1000;
   }
 

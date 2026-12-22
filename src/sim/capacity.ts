@@ -1,5 +1,6 @@
 import { Engine } from './engine';
 import type { Params } from './params';
+import { warmup } from './standardHour';
 import { spread } from './stats';
 import type { DesignId } from './types';
 
@@ -10,12 +11,15 @@ export interface CapacityResult { points: LoadPoint[]; perHour: number; atLeast:
 export function tryLoad(id: DesignId, p: Params, perHour: number): LoadPoint {
   const e = new Engine(id, { ...p, crowd: { ...p.crowd, perHour } });
   const inside = () => e.spawned - e.finished.length;
-  e.advanceTo(1500);
+  // Longer lines take longer to fill up, which mustn't be mistaken for crowds growing.
+  const start = warmup(p) * 1.25;
+  const length = Math.max(2400, start);
+  e.advanceTo(start);
   const [n0, s0] = [inside(), e.spawned];
-  e.advanceTo(3900);
+  e.advanceTo(start + length);
   const growth = (inside() - n0) / Math.max(1, e.spawned - s0);
-  // Leave out the last 15 minutes of arrivals, who haven't had a fair chance to finish.
-  const people = [...e.finished, ...e.queues.flat(2), ...e.vehicles().flatMap((v) => v.car?.people() ?? [])].filter((r) => r.t0 >= 1500 && r.t0 < 3000);
+  // Leave out late arrivals, who haven't had a fair chance to finish.
+  const people = [...e.finished, ...e.queues.flat(2), ...e.vehicles().flatMap((v) => v.car?.people() ?? [])].filter((r) => r.t0 >= start && r.t0 < start + length * 0.625);
   return { perHour, median: spread(people.map((r) => (r.tEnd || e.t) - r.t0)).p50, copes: growth < 0.05 };
 }
 

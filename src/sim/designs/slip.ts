@@ -2,7 +2,7 @@ import { DT, type Engine } from '../engine';
 import { trainDrag } from '../meter';
 import { mod, runPos, runTime } from '../motion';
 import { RIDER_KG } from '../params';
-import { Car, type Link, type Notice, type VehicleView } from '../types';
+import { Car, type Link, type Notice, type Rider, type VehicleView } from '../types';
 import type { Design } from './design';
 import { coreSpeed, coreTrains } from './nonstop';
 
@@ -30,6 +30,8 @@ export class Slip implements Design {
   private waves: Wave[];
   private waiting: { id: number; car: Car }[][][];
   private ids = 0;
+  /** Cars where nobody is willing to swap places, this tick. */
+  private refused = new Set<number>();
 
   constructor(private e: Engine) {
     const q = e.p.slip;
@@ -102,12 +104,12 @@ export class Slip implements Design {
         }
         w.cars.unshift({ ...ready, m, t0 });
         const kg = e.phys.carTare + ready.car.n * RIDER_KG;
-        e.meter.start(kg, v);
-        e.meter.run(kg, trainDrag(C, this.len) / C, v, C * spacing);
+        e.meter.hop(kg, trainDrag(C, this.len) / C, v, accel, C * spacing);
         e.meter.carKm += (C * spacing) / 1000;
       }
 
       const joined = w.cars.filter((c) => t - c.t0 >= ramp && t - c.t0 < dropAge);
+      this.refused.clear();
       joined.forEach((c, i) => {
         for (const r of c.car.people()) this.walk(w, r, joined, i, t);
       });
@@ -123,7 +125,7 @@ export class Slip implements Design {
     for (const lane of e.lanes) for (let k = 0; k < e.S; k++) this.platform(lane, k);
   }
 
-  private walk(w: Wave, r: import('../types').Rider, joined: Running[], i: number, t: number) {
+  private walk(w: Wave, r: Rider, joined: Running[], i: number, t: number) {
     const { e, C } = this;
     if (r.walkUntil > t) return;
     const here = joined[i];
@@ -133,14 +135,42 @@ export class Slip implements Design {
       r.targetM += e.replan(r, w.lane, mod(passed, e.S), e.p.world.spacing / this.v);
     }
     if (r.targetM === here.m) return;
-    let to: Running | undefined;
-    if (r.targetM < here.m) to = joined[i + 1];
-    else if (r.targetM <= joined[0].m || i >= Math.max(1, joined.length - 2)) to = joined[i - 1];
-    if (!to || to.car.full) return;
+    const way = this.wants(r, joined, i);
+    const to = way ? joined[i + way] : undefined;
+    if (!to) return;
+    let other: Rider | undefined;
+    if (to.car.full) {
+      // Two people can squeeze past each other, if someone there is coming this way or doesn't mind.
+      const willing = (q: Rider) => q.walkUntil <= t && (this.wants(q, joined, i + way) === -way || (way < 0 && q.targetM > joined[0].m && i < joined.length - 2));
+      // If nobody would swap a moment ago, don't ask the whole car again for everyone behind.
+      const asked = to.m * 2 + (way > 0 ? 1 : 0);
+      if (this.refused.has(asked)) return;
+      for (const q of to.car.seats) if (q && willing(q)) { other = q; break; }
+      if (!other) {
+        this.refused.add(asked);
+        return;
+      }
+      to.car.remove(other);
+    }
     here.car.remove(r);
     to.car.add(r);
-    r.walkDir = to.m < here.m ? 1 : -1;
-    r.walkTime = this.len / e.p.slip.walk;
+    this.stroll(r, way, t);
+    if (other) {
+      here.car.add(other);
+      this.stroll(other, -way, t);
+    }
+  }
+  /** Which way someone in car i wants to walk: 1 back, -1 forward, 0 to stay. */
+  private wants(r: Rider, joined: Running[], i: number) {
+    const m = joined[i].m;
+    if (r.targetM === m) return 0;
+    if (r.targetM < m) return i + 1 < joined.length ? 1 : 0;
+    // Their car hasn't joined yet, so there's no hurry until this one is about to drop off.
+    return i > 0 && (r.targetM <= joined[0].m || i >= Math.max(1, joined.length - 2)) ? -1 : 0;
+  }
+  private stroll(r: Rider, way: number, t: number) {
+    r.walkDir = way;
+    r.walkTime = this.len / this.e.p.slip.walk;
     r.walkUntil = t + r.walkTime;
   }
 
@@ -158,7 +188,8 @@ export class Slip implements Design {
       }
       if (place > 0) return;
       const line = e.queueAt(lane, k);
-      while (line.length && !car.full && car.budget >= 1) {
+      const room = Math.max(1, Math.floor(car.cap * (1 - e.p.slip.spare / 100)));
+      while (line.length && car.n < room && car.budget >= 1) {
         const r = line.shift()!;
         car.budget--;
         e.board(r);

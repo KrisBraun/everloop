@@ -27,6 +27,8 @@ npm run report    # the main numbers in the terminal; add "sketch" or "city" for
 ## How the model works
 
 - Every rider is an individual. The same people, with the same trips, arrive in all five designs.
+- **What stands out:** the never-stopping designs win when trips are spread out, and lose when half of them head to two
+  downtown stations, because everyone for one stop has to fit in one car (or enough pods).
 - Vehicles follow exact motion rules (top speed, acceleration). The animation and the charts run the same
   code, and a test checks that they agree.
 - Every design runs in both directions, with a platform for each. People who miss a stop cross over and

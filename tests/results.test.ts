@@ -3,10 +3,11 @@ import { tryLoad } from '../src/sim/capacity';
 import { costs } from '../src/sim/costs';
 import { Engine } from '../src/sim/engine';
 import { defaultParams } from '../src/sim/params';
-import { WARM, standardHour } from '../src/sim/standardHour';
+import { standardHour, warmup } from '../src/sim/standardHour';
 import { spread } from '../src/sim/stats';
 import { DESIGN_IDS } from '../src/sim/types';
 
+const WARM = warmup(defaultParams());
 const hours = Object.fromEntries(DESIGN_IDS.map((id) => [id, standardHour(id, defaultParams())]));
 
 describe('statistics', () => {
