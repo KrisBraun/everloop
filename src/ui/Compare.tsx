@@ -50,8 +50,10 @@ function Headline({ now }: { now: Results['sketch'] }) {
   const all = DESIGN_IDS.filter((id) => now[id]);
   if (all.length < DESIGN_IDS.length) return <p className="headline">Working it out…</p>;
   const mid = (id: DesignId) => now[id]!.hour.trip.p50;
-  const best = [...all].sort((a, b) => mid(a) - mid(b))[0];
   const swamped = all.filter((id) => now[id]!.hour.stuck > 20);
+  const coping = all.filter((id) => !swamped.includes(id));
+  if (!coping.length) return <p className="headline">None of the five can keep up with this many people. Crowds grow for as long as they keep coming.</p>;
+  const best = coping.sort((a, b) => mid(a) - mid(b))[0];
   const saved = Math.round((1 - mid(best) / mid('subway')) * 100);
   return (
     <p className="headline">

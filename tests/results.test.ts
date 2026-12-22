@@ -60,6 +60,9 @@ describe('costs', () => {
 });
 
 describe('capacity', () => {
+  it.each(DESIGN_IDS)('%s: the crowding chart agrees with the main chart at normal demand', (id) => {
+    expect(Math.abs(tryLoad(id, defaultParams(), 6000).median / hours[id].trip.p50 - 1)).toBeLessThan(0.05);
+  });
   it('finds the subway full between 10,000 and 13,000 riders an hour, and later with bigger cars', () => {
     const p = defaultParams();
     expect(tryLoad('subway', p, 10000).copes).toBe(true);

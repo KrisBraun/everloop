@@ -10,7 +10,7 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   const big = names !== null;
   const cx = w / 2;
   const cy = h / 2;
-  const R = Math.min(w, h) * (big ? 0.3 : 0.31);
+  const R = big ? Math.min(Math.min(w, h) * 0.3, w / 2 - 92) : Math.min(w, h) * 0.31;
   const lane = big ? 9 : 5; // centre of each main track from the middle ring
   const side = big ? 13 : 7.5; // one step sideways
   const thick = big ? 11 : 6;
@@ -53,10 +53,12 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   const step = dot + (big ? 1.2 : 0.8);
   const start = e.id === 'pods' ? 3 : e.id === 'collector' || e.id === 'slip' ? 2 : 1;
   const arc = (2 * Math.PI * R) / S;
-  const across = Math.max(4, Math.floor(Math.min(arc * 0.5, big ? 40 : 24) / step));
+  let innerExtra = 0;
   for (const ln of e.lanes) {
     const edge = radius(ln, start);
-    const room = ln === 0 ? Math.min(w, h) / 2 - edge - (big ? 38 : 13) : edge - (big ? 60 : 22);
+    // Inner crowds are narrower, as they converge on the middle.
+    const across = Math.max(4, Math.floor(Math.min(arc * 0.5, (big ? 40 : 24) * (ln === 0 ? 1 : 0.65)) / step));
+    const room = ln === 0 ? Math.min(w, h) / 2 - edge - (big ? 38 : 13) : edge - (across * step * S) / 6 - 4;
     const rows = Math.max(2, Math.floor(room / step));
     for (let st = 0; st < S; st++) {
       const q = e.queues[ln][st];
@@ -77,9 +79,13 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
         ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
       }
       ctx.globalAlpha = 1;
-      if (q.length > shown) {
-        const r = edge + sign * (rows * step + 6);
-        label(ctx, `+${(q.length - shown).toLocaleString()}`, cx + r * ux, cy + r * uy, th.alert, big ? 12 : 10, '600');
+      if (ln === 1) innerExtra += q.length - shown;
+      else if (q.length > shown) {
+        // Beyond the pile at the top and bottom of the loop, underneath it at the sides.
+        const beside = Math.abs(ux) > 0.6;
+        const r = edge + (rows * step) / (beside ? 2 : 1) + (beside ? 0 : 6);
+        const drop = beside ? (across * step) / 2 + 8 : 0;
+        label(ctx, `+${(q.length - shown).toLocaleString()}`, Math.min(w - 16, Math.max(16, cx + r * ux)), cy + r * uy + drop, th.alert, big ? 12 : 10, '600');
       }
       for (const p of q)
         if (p.vip) {
@@ -88,6 +94,8 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
         }
     }
   }
+
+  if (innerExtra) label(ctx, `+${innerExtra.toLocaleString()}`, cx, cy, th.alert, big ? 14 : 12, '600');
 
   // Vehicles.
   const views = e.vehicles(t).filter((v) => v.side < 3);

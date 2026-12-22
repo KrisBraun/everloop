@@ -1,3 +1,4 @@
+import { rng } from '../sim/rng';
 import type { DesignId, Rider, Traveller, VehicleView } from '../sim/types';
 
 export interface Theme { ink: string; soft: string; line: string; surface: string; plane: string; alert: string; design: Record<DesignId, string> }
@@ -59,12 +60,20 @@ export function prepare(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContex
 /** A small fixed offset per person (-0.5 to 0.5), so crowds don't look like graph paper. */
 export const jitter = (id: number, salt: number) => (((id * 7919 + salt * 104729) % 97) + 97) % 97 / 96 - 0.5;
 
+const layouts = new Map<number, number[]>();
 /** Scatters seat numbers over a car, so a half-full one looks half full rather than front-loaded. */
 export function spot(i: number, cap: number) {
-  let step = Math.max(1, Math.round(cap * 0.618));
-  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-  while (gcd(step, cap) !== 1) step++;
-  return (i * step) % cap;
+  let order = layouts.get(cap);
+  if (!order) {
+    const rand = rng(cap);
+    order = Array.from({ length: cap }, (_, k) => k);
+    for (let k = cap - 1; k > 0; k--) {
+      const m = Math.floor(rand() * (k + 1));
+      [order[k], order[m]] = [order[m], order[k]];
+    }
+    layouts.set(cap, order);
+  }
+  return order[i];
 }
 
 export const isRailCar = (v: VehicleView) => v.kind === 'train' || v.kind === 'slip' || v.kind === 'collector';

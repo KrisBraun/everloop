@@ -14,7 +14,8 @@ export function tryLoad(id: DesignId, p: Params, perHour: number): LoadPoint {
   const [n0, s0] = [inside(), e.spawned];
   e.advanceTo(3900);
   const growth = (inside() - n0) / Math.max(1, e.spawned - s0);
-  const people = [...e.finished, ...e.queues.flat(2), ...e.vehicles().flatMap((v) => v.car?.people() ?? [])].filter((r) => r.t0 >= 1500);
+  // Leave out the last 15 minutes of arrivals, who haven't had a fair chance to finish.
+  const people = [...e.finished, ...e.queues.flat(2), ...e.vehicles().flatMap((v) => v.car?.people() ?? [])].filter((r) => r.t0 >= 1500 && r.t0 < 3000);
   return { perHour, median: spread(people.map((r) => (r.tEnd || e.t) - r.t0)).p50, copes: growth < 0.05 };
 }
 

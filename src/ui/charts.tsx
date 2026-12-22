@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { STORY } from '../content/story';
 import type { CostResult } from '../sim/costs';
 import { DESIGN_IDS, type DesignId } from '../sim/types';
@@ -35,11 +35,18 @@ const niceMax = (v: number, ticks = 4) => {
 };
 const ticksTo = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
 
-const W = 660;
-const LEFT = 132;
+const LEFT = 126;
+const narrow = matchMedia('(max-width: 700px)');
+/** Drawing width. Narrow screens get a smaller one, so text isn't shrunk with the chart. */
+const useWidth = (wide: number) =>
+  useSyncExternalStore((tell) => {
+    narrow.addEventListener('change', tell);
+    return () => narrow.removeEventListener('change', tell);
+  }, () => narrow.matches) ? 380 : wide;
 
 /** Middle 80% of trips as a bar, with the median and average marked. */
 export function TripRanges({ data, busy, note }: { data: Partial<Record<DesignId, Result>>; busy: boolean; note: string }) {
+  const W = useWidth(660);
   const [tip, setTip] = useState<Tip>(null);
   const rows = DESIGN_IDS.filter((id) => data[id]);
   const top = Math.max(60, ...rows.map((id) => data[id]!.hour.trip.p90)) / 60;
@@ -84,6 +91,7 @@ interface Series { id: DesignId; points: [number, number][]; end?: string }
 
 /** Lines with a shared crosshair. */
 function Lines({ series, xLabel, xFormat, yCap, xTicks, xMax }: { series: Series[]; xLabel: string; xFormat: (x: number) => string; yCap: number; xTicks: number[]; xMax: number }) {
+  const W = useWidth(660);
   const svg = useRef<SVGSVGElement>(null);
   const [at, setAt] = useState<number | null>(null);
   const H = 250;
@@ -181,7 +189,7 @@ export interface BarRow { id: DesignId; value: number; part?: number; text: stri
 export function Bars({ title, note, rows, busy, partLabel, wide }: { wide?: boolean; title: string; note?: string; rows: BarRow[]; busy?: boolean; partLabel?: string }) {
   const [tip, setTip] = useState<Tip>(null);
   const max = Math.max(1e-9, ...rows.map((r) => r.value));
-  const w = wide ? W : 450;
+  const w = useWidth(wide ? 660 : 450);
   const row = 30;
   const x = (v: number) => (v / max) * (w - LEFT - 62);
   return (

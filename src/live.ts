@@ -33,6 +33,7 @@ export class Live {
 
   /** Moves everything on by `seconds`, but never spends more than about `budget` ms doing it. */
   advance(seconds: number, budget = 12) {
+    if (!this.params) return;
     const stop = performance.now() + budget;
     if (!this.ready) {
       while (this.todo.length && performance.now() < stop) {
