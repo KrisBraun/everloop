@@ -2,7 +2,7 @@ import type { Engine } from '../sim/engine';
 import { mod } from '../sim/motion';
 import type { Rider, VehicleView } from '../sim/types';
 import { label } from './loop';
-import { drawTraveller, LINGER, prepare, type Theme, waitedLong } from './shared';
+import { drawTraveller, jitter, LINGER, prepare, spot, type Theme, waitedLong } from './shared';
 
 export type Camera = { kind: 'train' } | { kind: 'station'; station: number } | { kind: 'traveller'; key: string };
 
@@ -71,8 +71,8 @@ export class Closeup {
     const X = (g: number) => w / 2 + wrap(g - cam) * px;
 
     const mid = h / 2;
-    const step = Math.min(27, h / 11);
-    const tall = Math.min(20, step * 0.78);
+    const step = Math.min(34, h / 9.5);
+    const tall = Math.min(28, step * 0.82);
     const Y = (lane: number, side: number) => mid + (lane === 0 ? -1 : 1) * (step * 0.65 + side * step);
     const colour = th.design[e.id];
     const S = e.S;
@@ -124,7 +124,7 @@ export class Closeup {
         ctx.beginPath();
         ctx.roundRect(x - plat / 2, lane === 0 ? 20 : y0, plat, Math.max(6, depth), 4);
         ctx.fill();
-        const gap = 4.2;
+        const gap = 4.6;
         const cols = Math.max(4, Math.floor((plat - 8) / gap));
         const rows = Math.max(2, Math.floor((depth - 6) / gap));
         const q = e.queues[lane][st];
@@ -133,7 +133,7 @@ export class Closeup {
           // Fill from the middle outward along the edge, so a crowd spreads like a crowd.
           const c0 = i % cols;
           const off = (c0 % 2 ? 1 : -1) * Math.ceil(c0 / 2);
-          now.push({ r: q[i], x: x + off * gap, y: y0 + sign * (5 + Math.floor(i / cols) * gap), size: 2.6, box: `q${lane}.${st}` });
+          now.push({ r: q[i], x: x + off * gap + jitter(q[i].id, 1) * 1.8, y: y0 + sign * (5 + Math.floor(i / cols) * gap) + jitter(q[i].id, 2) * 1.8, size: 3, box: `q${lane}.${st}` });
         }
         if (q.length > n) label(ctx, `+${(q.length - n).toLocaleString()} more`, x + plat / 2 + 34, y0 + sign * depth * 0.5, th.alert, 12, '600');
       }
@@ -157,7 +157,7 @@ export class Closeup {
         ctx.globalAlpha = 1;
         continue;
       }
-      const high = v.kind === 'pod' ? Math.min(tall, 13) : tall;
+      const high = v.kind === 'pod' ? Math.min(tall, 15) : tall;
       ctx.fillStyle = th.surface;
       ctx.strokeStyle = colour;
       ctx.lineWidth = 1.5;
@@ -176,15 +176,16 @@ export class Closeup {
       const rows = Math.ceil(cap / cols);
       const dx = (len - 5) / cols;
       const dy = (high - 4) / rows;
-      const size = Math.max(1, Math.min(3, Math.min(dx, dy) * 0.75));
+      const size = Math.max(1, Math.min(3.6, Math.min(dx, dy) * 0.75));
       v.car!.seats.forEach((r, i) => {
         if (!r) return;
-        let x = x0 + 2.5 + ((i % cols) + 0.5) * dx;
+        const c = spot(i, cap);
+        let x = x0 + 2.5 + ((c % cols) + 0.5) * dx;
         if (v.kind === 'slip' && r.walkUntil > t) {
           const left = Math.min(1, (r.walkUntil - t) / r.walkTime);
           x += left * len * r.walkDir * (v.lane === 0 ? 1 : -1);
         }
-        now.push({ r, x, y: y - high / 2 + 2 + (Math.floor(i / cols) + 0.5) * dy, size, box: v.kind === 'slip' ? `s${v.lane}` : v.id });
+        now.push({ r, x, y: y - high / 2 + 2 + (Math.floor(c / cols) + 0.5) * dy, size, box: v.kind === 'slip' ? `s${v.lane}` : v.id });
       });
     }
 

@@ -2,6 +2,7 @@ import type { DesignId } from '../sim/types';
 
 export interface Story {
   name: string;
+  short: string;
   /** One line, shown under the panel title. */
   hook: string;
   how: string;
@@ -14,6 +15,7 @@ export interface Story {
 export const STORY: Record<DesignId, Story> = {
   subway: {
     name: 'Subway',
+    short: 'Subway',
     hook: 'Stops at every station.',
     how: 'The train stops, the doors open for 25 seconds, and it sets off again. Everyone aboard waits at every stop, whether or not it is theirs.',
     ride: 'Familiar: a wait on the platform, a crush at the doors, and the same small lurch at every stop. You can read a book without looking up.',
@@ -23,6 +25,7 @@ export const STORY: Record<DesignId, Story> = {
   },
   skip: {
     name: 'Skip-stop subway',
+    short: 'Skip-stop',
     hook: 'Each train skips one station in three.',
     how: 'Trains come in three patterns, each passing a different third of the stations. Any two stations share at least one pattern, so nobody changes trains, but you may have to let one or two go by.',
     ride: 'Faster once you are aboard, and maddening before that. The train that roars through your platform is always half empty.',
@@ -32,6 +35,7 @@ export const STORY: Record<DesignId, Story> = {
   },
   collector: {
     name: 'Collector cars',
+    short: 'Collector',
     hook: 'The train never stops. A shuttle runs alongside and people step across.',
     how: 'A collector car fills at the platform, pulls out as the train approaches, and matches its speed. Doors line up, a bridge closes the gap, and for about half a minute people cross both ways. Then the collector brakes into the next station.',
     ride: 'Boarding is calm, because the collector has been waiting for you. Crossing is not: a chime, a seam in the floor, and thirty seconds to be on the correct side of it. Inside the core train there is no sense of stations at all.',
@@ -41,6 +45,7 @@ export const STORY: Record<DesignId, Story> = {
   },
   slip: {
     name: 'Slip train',
+    short: 'Slip train',
     hook: 'Stations add a car to the front. The rear car drops off to stop.',
     how: 'Each station keeps one car waiting. It launches ahead of the train and couples to the front as the train catches up. Meanwhile the rear car lets go and coasts in to the platform. So the train is always moving, and always being replaced. Britain really did drop “slip coaches” from moving trains, from 1858 to 1960.',
     ride: 'You board a parked car, feel one long push, and then a soft knock as the train arrives behind you. Then you walk. Signs overhead count down which car belongs to which station, and everyone drifts towards the back as their stop comes near.',
@@ -50,6 +55,7 @@ export const STORY: Record<DesignId, Story> = {
   },
   pods: {
     name: 'Pods',
+    short: 'Pods',
     hook: 'Moving racks that carry small private pods.',
     how: 'You get into a pod for two or four and name a station. The pod waits for a carrier with a free dock, launches, clips on, and lets go at your stop. The carriers hold no people and never stop. Empty pods ride along too, to wherever they are needed next.',
     ride: 'The fastest, the most private and the loneliest. Nobody crosses a gap or walks anywhere. You see other people only as lit windows, one dock over, for as long as your journeys agree.',

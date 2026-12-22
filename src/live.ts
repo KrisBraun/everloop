@@ -5,7 +5,9 @@ import { quantile } from './sim/stats';
 import { DESIGN_IDS, type DesignId, type Rider, type Traveller } from './sim/types';
 
 /** The animation starts here, once platforms and vehicles look like an ordinary day. */
-const START = 900;
+const START = 1500;
+/** Trips ending before this are left out: early on, only short ones have had time to finish. */
+const SETTLED = 900;
 const RECENT = 1500;
 
 export interface PanelStats { waiting: number; median: number; p90: number; trips: number }
@@ -75,7 +77,7 @@ export class Live {
   stats(id: DesignId): PanelStats | null {
     const e = this.engines.get(id);
     if (!e || !this.ready) return null;
-    const trips = e.finished.slice(-RECENT).filter((r) => !r.vip).map((r) => r.tEnd - r.t0).sort((a, b) => a - b);
+    const trips = e.finished.slice(-RECENT).filter((r) => !r.vip && r.tEnd >= SETTLED).map((r) => r.tEnd - r.t0).sort((a, b) => a - b);
     return { waiting: e.waiting, median: quantile(trips, 0.5), p90: quantile(trips, 0.9), trips: trips.length };
   }
 }

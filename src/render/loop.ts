@@ -1,6 +1,6 @@
 import type { Engine } from '../sim/engine';
 import type { VehicleView } from '../sim/types';
-import { drawTraveller, isRailCar, LINGER, prepare, type Theme, waitedLong } from './shared';
+import { drawTraveller, isRailCar, LINGER, jitter, prepare, spot, type Theme, waitedLong } from './shared';
 
 /** The whole line from above. Vehicles are drawn larger than life; close-up is the true-scale view. */
 export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Theme, names: string[] | null) {
@@ -10,10 +10,10 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   const big = names !== null;
   const cx = w / 2;
   const cy = h / 2;
-  const R = Math.min(w, h) * (big ? 0.31 : 0.33);
-  const lane = big ? 8 : 4.5; // centre of each main track from the middle ring
-  const side = big ? 11 : 6; // one step sideways
-  const thick = big ? 8 : 4.5;
+  const R = Math.min(w, h) * (big ? 0.3 : 0.31);
+  const lane = big ? 9 : 5; // centre of each main track from the middle ring
+  const side = big ? 13 : 7.5; // one step sideways
+  const thick = big ? 11 : 6;
   const colour = th.design[e.id];
   const { L, S } = e;
   const k = (2 * Math.PI * R) / L; // pixels per metre
@@ -49,14 +49,14 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   }
 
   // Platform crowds: one dot per person, piling up away from the track.
-  const dot = big ? 2.2 : 1.6;
-  const step = dot + (big ? 1.1 : 0.7);
+  const dot = big ? 2.8 : 2.1;
+  const step = dot + (big ? 1.2 : 0.8);
   const start = e.id === 'pods' ? 3 : e.id === 'collector' || e.id === 'slip' ? 2 : 1;
   const arc = (2 * Math.PI * R) / S;
-  const across = Math.max(4, Math.floor(Math.min(arc * 0.55, big ? 60 : 30) / step));
+  const across = Math.max(4, Math.floor(Math.min(arc * 0.5, big ? 40 : 24) / step));
   for (const ln of e.lanes) {
     const edge = radius(ln, start);
-    const room = ln === 0 ? Math.min(w, h) / 2 - edge - (big ? 22 : 3) : edge - (big ? 60 : 22);
+    const room = ln === 0 ? Math.min(w, h) / 2 - edge - (big ? 38 : 13) : edge - (big ? 60 : 22);
     const rows = Math.max(2, Math.floor(room / step));
     for (let st = 0; st < S; st++) {
       const q = e.queues[ln][st];
@@ -68,17 +68,17 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
         const row = Math.floor(i / across);
         const col = (i % across) - (across - 1) / 2;
         const r = edge + sign * row * step;
-        const x = cx + r * ux - uy * col * step;
-        const y = cy + r * uy + ux * col * step;
         const p = q[i];
         if (p.vip) continue;
+        const x = cx + r * ux - uy * col * step + jitter(p.id, 1) * 1.2;
+        const y = cy + r * uy + ux * col * step + jitter(p.id, 2) * 1.2;
         ctx.fillStyle = waitedLong(p, t) ? th.alert : th.ink;
         ctx.globalAlpha = 0.85;
         ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
       }
       ctx.globalAlpha = 1;
       if (q.length > shown) {
-        const r = edge + sign * (rows * step + 7);
+        const r = edge + sign * (rows * step + 6);
         label(ctx, `+${(q.length - shown).toLocaleString()}`, cx + r * ux, cy + r * uy, th.alert, big ? 12 : 10, '600');
       }
       for (const p of q)
@@ -96,7 +96,7 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   const place = (v: VehicleView): { len: number; s: number } => {
     if (v.kind === 'carrier') return { len: (v.len / 5) * pitch, s: v.s };
     if (v.kind === 'pod') return { len: Math.max(1.4, pitch - (big ? 0.8 : 0.4)), s: v.s - v.ex * (pitch / k - 5) };
-    const len = Math.max(v.len * k, big ? 24 : 9);
+    const len = Math.max(v.len * k, big ? 26 : 10);
     return { len, s: v.s - v.ex * ((len + 1) / k - v.len) };
   };
   const later: (() => void)[] = [];
@@ -124,7 +124,17 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
       ctx.globalAlpha = 0.28;
       ctx.fillRect(-len / 2, -thick / 2, len, thick);
       ctx.globalAlpha = 1;
-      ctx.fillRect(-len / 2, -thick / 2, (len * car.n) / car.cap, thick);
+      if (big && car.cap <= 60) {
+        // Room to draw everyone.
+        const cols = Math.ceil(Math.sqrt((car.cap * len) / thick));
+        const rows = Math.ceil(car.cap / cols);
+        ctx.fillStyle = th.ink;
+        car.seats.forEach((p, i) => {
+          if (!p) return;
+          const c = spot(i, car.cap);
+          ctx.fillRect(-len / 2 + (((c % cols) + 0.5) * len) / cols - 0.9, -thick / 2 + ((Math.floor(c / cols) + 0.5) * thick) / rows - 0.9, 1.8, 1.8);
+        });
+      } else ctx.fillRect(-len / 2, -thick / 2, (len * car.n) / car.cap, thick);
     }
     ctx.restore();
     if (e.travellers.length && v.car?.n)

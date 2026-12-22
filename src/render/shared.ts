@@ -56,6 +56,17 @@ export function prepare(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContex
   return { ctx, w, h };
 }
 
+/** A small fixed offset per person (-0.5 to 0.5), so crowds don't look like graph paper. */
+export const jitter = (id: number, salt: number) => (((id * 7919 + salt * 104729) % 97) + 97) % 97 / 96 - 0.5;
+
+/** Scatters seat numbers over a car, so a half-full one looks half full rather than front-loaded. */
+export function spot(i: number, cap: number) {
+  let step = Math.max(1, Math.round(cap * 0.618));
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  while (gcd(step, cap) !== 1) step++;
+  return (i * step) % cap;
+}
+
 export const isRailCar = (v: VehicleView) => v.kind === 'train' || v.kind === 'slip' || v.kind === 'collector';
 /** How long a finished traveller stays visible at their destination, in simulated seconds. */
 export const LINGER = 60;

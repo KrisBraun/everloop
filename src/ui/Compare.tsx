@@ -31,7 +31,7 @@ export function Compare({ s, results, stale, onBurst, names, basis }: { s: Setti
         <TripRanges data={now} busy={busy} note={hour} />
         <CrowdCurve data={now} />
         <ByDistance data={now} busy={busy} />
-        <Bars title="How many people it can carry" note="Riders an hour, both directions together, before crowds grow without limit."
+        <Bars wide title="How many people it can carry" note="Riders an hour, both directions together, before crowds grow without limit."
           rows={DESIGN_IDS.filter((id) => now[id]?.capacity).map((id) => {
             const c = now[id]!.capacity!;
             return { id, value: c.perHour, text: `${c.atLeast && !now[id]!.sweeping ? '>' : ''}${count(c.perHour)}`, tip: <><b>{STORY[id].name}</b><span>{count(c.perHour)} riders an hour</span></> };

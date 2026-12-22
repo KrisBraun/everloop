@@ -30,12 +30,12 @@ function Frame({ title, note, children, tip, busy }: { title: string; note?: Rea
 const niceMax = (v: number, ticks = 4) => {
   const raw = v / ticks || 1;
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].find((m) => m * mag >= raw)! * mag;
+  const step = [1, 2, 3, 4, 5, 10].find((m) => m * mag >= raw)! * mag;
   return { step, max: Math.ceil(v / step - 1e-9) * step };
 };
 const ticksTo = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
 
-const W = 560;
+const W = 660;
 const LEFT = 132;
 
 /** Middle 80% of trips as a bar, with the median and average marked. */
@@ -178,10 +178,10 @@ export function ByDistance({ data, busy }: { data: Partial<Record<DesignId, Resu
 
 export interface BarRow { id: DesignId; value: number; part?: number; text: string; tip: ReactNode }
 
-export function Bars({ title, note, rows, busy, partLabel }: { title: string; note?: string; rows: BarRow[]; busy?: boolean; partLabel?: string }) {
+export function Bars({ title, note, rows, busy, partLabel, wide }: { wide?: boolean; title: string; note?: string; rows: BarRow[]; busy?: boolean; partLabel?: string }) {
   const [tip, setTip] = useState<Tip>(null);
   const max = Math.max(1e-9, ...rows.map((r) => r.value));
-  const w = 420;
+  const w = wide ? W : 450;
   const row = 30;
   const x = (v: number) => (v / max) * (w - LEFT - 62);
   return (

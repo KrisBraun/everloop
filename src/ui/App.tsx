@@ -20,9 +20,9 @@ export function App() {
   const [s, setS] = useState<Settings>(() => fromHash(location.hash));
   const [picked, setPicked] = useState<DesignId>('slip');
   const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [speed, setSpeed] = useState(15);
+  const [speed, setSpeed] = useState(5);
   const [camera, setCamera] = useState<Camera>({ kind: 'train' });
-  const [span, setSpan] = useState(600);
+  const [span, setSpan] = useState(450);
   const [copied, setCopied] = useState('');
   const [, refresh] = useState(0);
   const live = useRef<Live>(null as unknown as Live);
@@ -207,7 +207,7 @@ export function App() {
                 </optgroup>
               </select>
             </label>
-            <Choice label="Zoom" value={span} options={[[300, 'Near'], [600, 'Mid'], [1500, 'Far']]} onChange={setSpan} />
+            <Choice label="Zoom" value={span} options={[[220, 'Near'], [450, 'Mid'], [1300, 'Far']]} onChange={setSpan} />
           </div>
         </div>
         {notices(picked).map((n) => (
@@ -284,14 +284,14 @@ function SpeedAll({ s, setS }: { s: Settings; setS: (f: (x: Settings) => Setting
 /** Who got there first, for one traveller's latest trip. */
 function Race({ live, t }: { live: Live; t: Traveller }) {
   const runs = DESIGN_IDS.map((id) => ({ id, r: live.latest(id, t.key) })).filter((x) => x.r);
-  if (!runs.length) return null;
+  if (!runs.length) return <p className="race">Not sent yet</p>;
   const time = (x: (typeof runs)[number]) => (x.r!.state === 'done' ? x.r!.tEnd : live.t) - x.r!.t0;
   runs.sort((a, b) => Number(b.r!.state === 'done') - Number(a.r!.state === 'done') || time(a) - time(b));
   return (
     <ol className="race">
       {runs.map((x) => (
         <li key={x.id} className={x.r!.state === 'done' ? 'done' : ''}>
-          <i style={{ background: `var(--${x.id})` }} />{STORY[x.id].name} <b>{x.r!.state === 'done' ? clock(time(x)) : x.r!.state === 'platform' ? 'waiting' : 'aboard'}</b>
+          <i style={{ background: `var(--${x.id})` }} />{STORY[x.id].short} <b>{x.r!.state === 'done' ? clock(time(x)) : x.r!.state === 'platform' ? 'waiting' : 'aboard'}</b>
         </li>
       ))}
     </ol>
