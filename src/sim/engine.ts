@@ -113,7 +113,13 @@ export class Engine {
   /** The rider has been taken off the queue and is getting in. */
   board(r: Rider) {
     r.state = 'aboard';
+  }
+
+  /** Their vehicle is setting off. Waiting ends here, not on boarding, so sitting still counts. */
+  depart(r: Rider) {
+    if (r.since === Infinity) return;
     r.wait += this.t - r.since;
+    r.since = Infinity;
   }
 
   /** The rider has stepped out at station k of a lane: finished, or on to the next leg. */

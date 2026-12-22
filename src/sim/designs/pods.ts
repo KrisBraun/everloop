@@ -138,7 +138,9 @@ export class Pods implements Design {
     const ready = here.berths.filter((b) => b.job === 'ready' && b.pod!.lane === c.lane).sort((a, b) => a.until - b.until);
     for (const b of ready) {
       if (!free.length) break;
-      launch(b.pod!, b.pod!.car.people()[0].hops);
+      const people = b.pod!.car.people();
+      launch(b.pod!, people[0].hops);
+      people.forEach((r) => e.depart(r));
       Object.assign(b, { pod: null, job: 'free' });
     }
     this.rebalance(c, k, here, free, launch);
@@ -252,7 +254,7 @@ export class Pods implements Design {
     const ramp = v / accel;
     const out: VehicleView[] = [];
     for (const c of this.carriers)
-      out.push({ id: `r${c.lane}.${c.c}`, kind: 'carrier', lane: c.lane, s: v * t + (c.c * e.L) / this.count, len: c.docks.length * POD.pitch, side: 0, ex: 0, car: null, moving: true });
+      out.push({ id: `r${c.lane}.${c.c}`, group: `${c.lane}.${c.c}`, kind: 'carrier', lane: c.lane, s: v * t + (c.c * e.L) / this.count, len: c.docks.length * POD.pitch, side: 0, ex: 0, car: null, moving: true });
     const show = (pod: Pod, lane: number, s: number, side: number, ex: number, moving = false) =>
       out.push({ id: `p${pod.id}`, kind: 'pod', lane: Math.min(lane, e.lanes.length - 1), s, len: POD.len, side, ex, car: pod.car, moving });
     for (const pod of this.pods) {

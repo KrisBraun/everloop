@@ -1,0 +1,102 @@
+import { FIELDS, defaultParams, sanitize, type Params, type Scale } from './sim/params';
+import type { Burst } from './sim/standardHour';
+import type { DesignId, Traveller } from './sim/types';
+
+export interface Settings {
+  scale: Scale;
+  sketch: Params;
+  city: Params;
+  burst: Burst;
+  /** Whether the comparison charts include the stadium crowd. */
+  burstOn: boolean;
+  travellers: Traveller[];
+}
+
+const SHAPES: Traveller['shape'][] = ['star', 'diamond', 'triangle', 'square'];
+
+export const defaults = (): Settings => ({
+  scale: 'sketch',
+  sketch: defaultParams('sketch'),
+  city: defaultParams('city'),
+  burst: { station: 6, people: 300 },
+  burstOn: false,
+  travellers: [
+    { key: 'a', name: 'Mara', shape: 'star', origin: 0, dest: 4 },
+    { key: 'b', name: 'Ives', shape: 'diamond', origin: 10, dest: 3 },
+    { key: 'c', name: 'Teo', shape: 'triangle', origin: 7, dest: 8 },
+  ],
+});
+
+/** Vehicle and crowd sizes differ by scale. Everything else describes the same line, so it is shared. */
+const SIZED = new Set([
+  'crowd.perHour', 'subway.cars', 'subway.carCap', 'skip.cars', 'skip.carCap', 'collector.cars', 'collector.carCap', 'collector.collectorCap',
+  'collector.dockFlow', 'slip.cars', 'slip.carCap', 'pods.carriers', 'pods.docks', 'pods.berths', 'pods.fleet',
+]);
+export type Section = 'world' | 'crowd' | 'prices' | DesignId;
+
+export function change(s: Settings, section: Section, key: string, value: number | boolean | string): Settings {
+  const both = section !== 'prices' && !SIZED.has(`${section}.${key}`);
+  const set = (p: Params) => sanitize({ ...p, [section]: { ...(p[section] as object), [key]: value } });
+  const out = { ...s };
+  if (both || s.scale === 'sketch') out.sketch = set(s.sketch);
+  if (both || s.scale === 'city') out.city = set(s.city);
+  return section === 'world' && key === 'stations' ? repair(out) : out;
+}
+
+/** Keeps stations, crowd size and names within bounds. */
+export function repair(s: Settings): Settings {
+  const last = s.sketch.world.stations - 1;
+  const st = (x: unknown, or: number) => (Number.isInteger(x) && (x as number) >= 0 ? Math.min(x as number, last) : Math.min(or, last));
+  return {
+    ...s,
+    burst: { station: st(s.burst.station, 0), people: clampPeople(s.burst.people) },
+    travellers: s.travellers.slice(0, SHAPES.length).map((t, i) => ({
+      key: 'abcd'[i], shape: SHAPES[i], name: String(t.name ?? '').slice(0, 16), origin: st(t.origin, 0), dest: st(t.dest, 1),
+    })),
+  };
+}
+export const MAX_BURST = 3000;
+export const clampPeople = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(MAX_BURST, Math.max(0, Math.round(n))) : 300);
+
+type Diff = Record<string, Record<string, unknown>>;
+function diff(p: Params): Diff {
+  const base = defaultParams(p.scale) as any;
+  const out: Diff = {};
+  for (const section of Object.keys(FIELDS))
+    for (const [k, v] of Object.entries((p as any)[section])) if (v !== base[section][k]) (out[section] ??= {})[k] = v;
+  return out;
+}
+
+/** Packs only what differs from the defaults, to keep links short. */
+export function toHash(s: Settings): string {
+  const d = defaults();
+  const out: Record<string, unknown> = {};
+  if (s.scale !== 'sketch') out.scale = s.scale;
+  for (const k of ['sketch', 'city'] as const) if (Object.keys(diff(s[k])).length) out[k] = diff(s[k]);
+  if (JSON.stringify(s.burst) !== JSON.stringify(d.burst)) out.burst = s.burst;
+  if (s.burstOn) out.burstOn = true;
+  if (JSON.stringify(s.travellers) !== JSON.stringify(d.travellers)) out.who = s.travellers.map((t) => [t.name, t.origin, t.dest]);
+  return Object.keys(out).length ? '#' + encodeURIComponent(JSON.stringify(out)) : '';
+}
+
+export function fromHash(hash: string): Settings {
+  const d = defaults();
+  let raw: any;
+  try {
+    raw = JSON.parse(decodeURIComponent(hash.replace(/^#/, '')));
+  } catch {
+    return d;
+  }
+  if (!raw || typeof raw !== 'object') return d;
+  const sketch = sanitize({ ...raw.sketch, scale: 'sketch' });
+  const city = sanitize({ ...raw.city, scale: 'city' });
+  city.world = { ...sketch.world }; // one line, two sizes
+  const who = Array.isArray(raw.who) ? raw.who.filter(Array.isArray).map(([name, origin, dest]: any[]) => ({ name, origin, dest })) : null;
+  return repair({
+    ...d, sketch, city: sanitize(city),
+    scale: raw.scale === 'city' ? 'city' : 'sketch',
+    burst: raw.burst && typeof raw.burst === 'object' ? { station: raw.burst.station, people: raw.burst.people } : d.burst,
+    burstOn: raw.burstOn === true,
+    travellers: who?.length ? (who as Traveller[]) : d.travellers,
+  });
+}

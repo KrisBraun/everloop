@@ -72,6 +72,8 @@ export type VehicleKind = 'train' | 'collector' | 'slip' | 'pod' | 'carrier';
 /** Where a vehicle is right now. `s` is its front, in metres along its own lane. */
 export interface VehicleView {
   id: string;
+  /** Which train it belongs to, if any, so the camera can follow a train as its cars change. */
+  group?: string;
   kind: VehicleKind;
   lane: number;
   s: number;

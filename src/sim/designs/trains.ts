@@ -153,6 +153,7 @@ export class Trains implements Design {
     for (const car of tr.cars)
       for (const r of car.people()) {
         people++;
+        e.depart(r);
         // Didn't make it to the door in time.
         if (r.alightK === stop.k) e.replan(r, tr.lane, stop.k, this.lap / e.S, (h) => serves.has(mod(stop.k + h, e.S)));
       }
@@ -174,7 +175,7 @@ export class Trains implements Design {
       const s = stop.k * spacing + runPos(d, q.speed, accel, ph - stop.depart);
       // The middle of the train stops at the middle of the platform.
       return tr.cars.map((car, c) => ({
-        id: `t${n}.${c}`, kind: 'train' as const, lane: tr.lane, s: s + (len * q.cars) / 2 - c * len, len,
+        id: `t${n}.${c}`, group: `${tr.lane}.${n}`, kind: 'train' as const, lane: tr.lane, s: s + (len * q.cars) / 2 - c * len, len,
         side: 0, ex: c - (q.cars - 1) / 2, car, moving: ph > stop.depart,
       }));
     });

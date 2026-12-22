@@ -51,12 +51,10 @@ export class Collector implements Design {
     this.n = coreTrains(lap, q.trains, TURN + this.trainLen / v + 10, this.notices);
     const headway = lap / this.n;
     const runs = runTime(reach * spacing, v, a);
-    const perStation = Math.ceil((runs + TURN + this.trainLen / v) / headway);
 
     this.core = e.lanes.map(() => Array.from({ length: this.n }, () => Array.from({ length: q.cars }, () => new Car(q.carCap))));
-    this.waiting = e.lanes.map(() =>
-      Array.from({ length: e.S }, () => Array.from({ length: perStation }, () => ({ id: this.ids++, car: new Car(q.collectorCap) }))),
-    );
+    // Collectors are added as first needed during warm-up; after that the fleet is fixed.
+    this.waiting = e.lanes.map(() => Array.from({ length: e.S }, () => []));
     this.warmup = lap + runs;
     this.nextM = e.lanes.map(() => Array.from({ length: this.n }, (_, i) => {
       let m = 0;
@@ -65,7 +63,7 @@ export class Collector implements Design {
     }));
 
     const both = e.lanes.length;
-    const collectors = perStation * e.S * both;
+    const collectors = (e.S + this.n * reach) * both; // one waiting everywhere, plus those alongside trains
     this.fleet = { cars: this.n * q.cars * both + collectors, pods: 0, docks: 0, berths: 0, coreTrains: this.n * both };
     this.tracks = { main: (e.L / 1000) * both, side: (e.L / 1000) * both * reach, junctions: 0 };
     this.power = this.fleet.cars * e.phys.carKW;
@@ -105,11 +103,14 @@ export class Collector implements Design {
       for (let i = 0; i < this.n; i++) {
         while (this.leaveTime(i, this.nextM[li][i]) <= t) {
           const m = this.nextM[li][i]++;
-          const next = this.waiting[li][mod(m, e.S)].shift();
+          const next = this.waiting[li][mod(m, e.S)].shift() ?? (t < 0 ? { id: this.ids++, car: new Car(e.p.collector.collectorCap) } : null);
           if (!next) continue;
           this.runs.push({ id: next.id, lane, train: i, m, t0: this.leaveTime(i, m), car: next.car });
           next.car.budget = 0;
-          for (const r of next.car.people()) r.walkDir = 0;
+          for (const r of next.car.people()) {
+            r.walkDir = 0;
+            e.depart(r);
+          }
           const kg = e.phys.carTare + next.car.n * RIDER_KG;
           e.meter.start(kg, v);
           e.meter.run(kg, trainDrag(1, e.phys.carLen) / 2, v, this.reach * spacing);
@@ -206,7 +207,7 @@ export class Collector implements Design {
     e.lanes.forEach((lane, li) => {
       this.core[li].forEach((cars, i) =>
         cars.forEach((car, c) =>
-          out.push({ id: `c${li}.${i}.${c}`, kind: 'train', lane, s: this.front(i, t) - c * len, len, side: 0, ex: c, car, moving: true }),
+          out.push({ id: `c${li}.${i}.${c}`, group: `${li}.${i}`, kind: 'train', lane, s: this.front(i, t) - c * len, len, side: 0, ex: c, car, moving: true }),
         ),
       );
       this.waiting[li].forEach((list, k) =>

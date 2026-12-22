@@ -166,3 +166,15 @@ describe('pods', () => {
     expect(load(true)).toBeGreaterThan(load(false));
   });
 });
+
+describe('fleet counts', () => {
+  it.each(['subway', 'collector', 'slip'] as const)('%s bills for exactly the cars it runs', (id) => {
+    for (const scale of ['sketch', 'city'] as const) {
+      const e = new Engine(id, defaultParams(scale));
+      for (const t of [0, 500, 1700]) {
+        e.advanceTo(t);
+        expect(e.vehicles().length).toBe(e.fleet.cars);
+      }
+    }
+  });
+});

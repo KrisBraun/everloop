@@ -96,7 +96,10 @@ export class Slip implements Design {
         const home = this.waiting[w.lane][mod(m, e.S)];
         const ready = home.shift() ?? (t < 0 ? { id: this.ids++, car: new Car(e.p.slip.carCap) } : null);
         if (!ready) continue;
-        for (const r of ready.car.people()) r.targetM = m + r.hops - C;
+        for (const r of ready.car.people()) {
+          r.targetM = m + r.hops - C;
+          e.depart(r);
+        }
         w.cars.unshift({ ...ready, m, t0 });
         const kg = e.phys.carTare + ready.car.n * RIDER_KG;
         e.meter.start(kg, v);
@@ -178,7 +181,7 @@ export class Slip implements Design {
         const joining = Math.min(1, Math.max(0, age / ramp));
         const leaving = Math.min(1, Math.max(0, (age - drop) / ramp));
         out.push({
-          id: `s${c.id}`, kind: 'slip', lane: w.lane, len, car: c.car, moving: true,
+          id: `s${c.id}`, group: `${w.lane}.${w.n}`, kind: 'slip', lane: w.lane, len, car: c.car, moving: true,
           s: c.m * spacing + runPos(C * spacing, v, accel, age),
           side: Math.max(1 - Math.max(0, joining * 2 - 1), Math.min(1, leaving * 2)),
           ex: (lead - c.m) * (1 - leaving),

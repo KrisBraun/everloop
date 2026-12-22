@@ -61,10 +61,10 @@ export interface Physical {
   stationKW: number;
 }
 export const PHYSICAL: Record<Scale, Physical> = {
-  sketch: { carLen: 12, carTare: 14000, carKW: 10, doorFlow: 2.5, stationKW: 80 },
-  city: { carLen: 20, carTare: 36000, carKW: 30, doorFlow: 7, stationKW: 300 },
+  sketch: { carLen: 12, carTare: 14000, carKW: 10, doorFlow: 2.5, stationKW: 40 },
+  city: { carLen: 20, carTare: 36000, carKW: 30, doorFlow: 7, stationKW: 150 },
 };
-export const POD = { pitch: 5, len: 4, tare2: 550, tare4: 800, dockTare: 350, kW: 0.7, dockKW: 0.1, unload: 8 };
+export const POD = { pitch: 5, len: 4, tare2: 550, tare4: 800, dockTare: 350, kW: 0.4, dockKW: 0.1, unload: 8 };
 export const RIDER_KG = 75;
 
 export function defaultParams(scale: Scale = 'sketch'): Params {
