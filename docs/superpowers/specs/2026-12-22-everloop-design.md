@@ -27,6 +27,8 @@ breakdown simulation (covered in story notes only), accounts, a server, phone-fi
 that a newcomer can't tell what they are looking at; rigging the result for the
 exotic designs. If the plain subway wins on something, the page says so.
 
+Items marked **(my call)** were settled by Claude, not the author.
+
 ## Decided by the author
 
 - Designs 1 to 3 below, plus the slip train and skip-stop subway.
@@ -51,6 +53,8 @@ directions. Riders take the shorter way round. The two directions are mirror ima
 **only one direction is simulated and drawn**: trips are 1 to half-the-loop hops, with
 half-loop trips split between directions. Costs and capacity count both directions, and the
 page says this. A one-way option removes the second track and allows trips of any length.
+It keeps the city's total ridership, so all 6,000 riders/hour move onto the one track and the
+default subway is overloaded. That is a real result, not a bug **(my call)**.
 
 | Shared setting | Default |
 |---|---|
@@ -65,9 +69,28 @@ page says this. A one-way option removes the second track and allows trips of an
 fed to every design, so each person has a twin in every panel. Pressing **"The stadium lets
 out"** drops a burst of 300 riders at one station in all designs.
 
-**Scale presets.** *Sketch* (default) uses 40-person cars and one dot per person. *City* uses
-longer trains and roughly 20,000 riders/hour, because long trains get cheaper per person with
-scale and pods don't; without it the cost comparison would mislead.
+**What makes the comparison fair (my call).** Same riders, cruise speed and comfort limits,
+and about the same wait between trains: one every ~3 minutes. That takes 6 subway trains but
+only 3 never-stopping ones, because their laps are shorter. Pods have no equivalent wait, so
+they get enough docks to move about as many people per hour past a point as the subway. The page
+states this basis next to the comparison. Fleet sizes stay adjustable, so anyone can test
+another basis, such as equal cost.
+
+**Scale presets.** *Sketch* (default) uses small vehicles and one dot per person. *City* has
+20,000 riders/hour in the drawn direction. Big trains get cheaper per person with scale and pods
+don't, so Sketch costs alone would mislead. Cost and energy charts therefore always show
+**both scales, City first**, whichever one is being animated **(my call)**.
+
+| Starting settings | Sketch | City |
+|---|---|---|
+| Subway, skip-stop | 6 trains of 2 cars x 40 people | 6 trains of 4 cars x 150 |
+| Collector | 3 trains of 2 x 40; collectors hold 40 | 3 trains of 4 x 150; collectors hold 150 |
+| Slip train | 3 trains of 4 x 40 | 3 trains of 3 x 150 |
+| Pods | 12 carriers of 16 docks | near-continuous chain of carriers |
+
+The slip train can't simply get longer, because neighbouring-stop riders would run out of time to
+walk through it. It grows by running more often. The builder may adjust these numbers if testing
+shows a design overloaded at default demand, keeping the fairness basis.
 
 ## The five designs
 
@@ -111,7 +134,9 @@ dock, and detaches at the right station. Spare pods ride empty to stations that 
 
 **One rule for missed stops.** If a doorway is too crowded, the next car is full, or there
 isn't time to walk there, the rider stays aboard and goes round again. It's simple, honest and
-good story material. The page warns when settings make some trips impossible to do directly.
+good story material. If the vehicle itself leaves the train and drops them at the wrong station
+(a slip car, or a collector they couldn't cross from), they step out, join the front of the queue
+there and try again. Their trip clock keeps running **(my call)**. The page warns when settings make some trips impossible to do directly.
 
 ## What gets measured
 
@@ -119,6 +144,12 @@ good story material. The page warns when settings make some trips impossible to 
 median, P10 and P90, split into waiting, riding and extra laps. Ride time between
 neighbouring stations is shown separately. After a warm-up, the simulation tracks an hour of arrivals and
 lets them finish. Anyone still stuck counts at their time so far and is reported.
+
+**Live numbers and the standard hour (my call).** Numbers inside each loop panel come from the
+animation itself: waiting now, and trip times so far. The Compare charts describe a standard hour
+run in the background, and are labelled that way. Pressing the stadium button also reruns that
+hour with the burst in it, and the charts are labelled "with stadium crowd". Race travellers take up
+real space in the animation but never enter the statistics.
 
 **Capacity** is the highest demand a design carries before platform crowds keep growing,
 found by running the simulation at several demand levels. This also gives a "trip time as
@@ -163,7 +194,8 @@ against public sources for order of magnitude only.
   take a few seconds and shows that it is working.
 - **Story notes:** for each design, what riding it feels like, what the city must build, what goes
   wrong, and a scene seed. Written text, editable in one file.
-- **Share:** all settings live in the page address, so a link reproduces a scenario.
+- **Share:** all settings live in the page address, so a link reproduces a scenario,
+  including the stadium burst and the race line-up, though not the exact moments they were pressed.
 
 ## Constraints and builder's calls
 
@@ -173,7 +205,8 @@ against public sources for order of magnitude only.
   statistics, and is tested on its own.
 - Tests must cover: vehicles obey speed and acceleration limits; nobody is lost or duplicated;
   capacities are never exceeded; the same seed gives the same result; lap and docking times match
-  the hand calculations above; the display and statistics runs agree.
-- Left to the builder: file layout, time step, exact visual style, unit prices, default fleet
-  sizes for designs 3 to 5 (chosen so that none is overloaded at default demand), and chart form.
+  the hand calculations above; the display and statistics runs agree when no race
+  or burst has been added by hand.
+- Left to the builder: file layout, time step, exact visual style, unit prices,
+  pod fleet and berth counts, and chart form.
 - Publishing online is not part of this work; it's a separate decision.
