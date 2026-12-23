@@ -37,7 +37,7 @@ export function capacity(id: DesignId, p: Params, onPoint: (r: CapacityResult) =
     else bad = Math.min(bad, pt.perHour);
     onPoint({ points: [...points], perHour: good, atLeast: bad === Infinity });
   };
-  for (const k of [0.25, 0.5, 1, 1.5, 2, 3, 4, 6]) {
+  for (const k of [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8]) {
     run(base * k);
     if (bad < Infinity) break;
   }

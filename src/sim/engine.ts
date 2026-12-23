@@ -3,6 +3,7 @@ import { Collector } from './designs/collector';
 import type { Design } from './designs/design';
 import { Pods } from './designs/pods';
 import { Slip } from './designs/slip';
+import { Tail } from './designs/tail';
 import { Trains } from './designs/trains';
 import { Meter } from './meter';
 import { mod } from './motion';
@@ -41,7 +42,7 @@ export class Engine {
     this.queues = this.lanes.map(() => Array.from({ length: this.S }, () => []));
     this.demand = new Demand(p);
     this.design =
-      id === 'collector' ? new Collector(this) : id === 'slip' ? new Slip(this) : id === 'pods' ? new Pods(this) : new Trains(this, id);
+      id === 'collector' ? new Collector(this) : id === 'slip' && p.slip.front ? new Slip(this) : id === 'slip' || id === 'sleeve' ? new Tail(this, id) : id === 'pods' ? new Pods(this) : new Trains(this, id);
     this.routes = new Routes(this.S, this.design.links());
     if (!this.routes.complete) throw new Error(`${id}: some trips are impossible with these settings`);
     this.t = -Math.ceil(this.design.warmup / DT) * DT;

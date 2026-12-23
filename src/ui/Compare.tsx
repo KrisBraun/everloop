@@ -57,7 +57,7 @@ function Headline({ now, riders }: { now: Results['sketch']; riders: number }) {
   };
   const swamped = all.filter((id) => now[id]!.hour.stuck > 20 || over(id));
   const coping = all.filter((id) => !swamped.includes(id));
-  if (!coping.length) return <p className="headline">None of the five can keep up with this many people. Crowds grow for as long as they keep coming.</p>;
+  if (!coping.length) return <p className="headline">None of the six can keep up with this many people. Crowds grow for as long as they keep coming.</p>;
   const best = coping.sort((a, b) => mid(a) - mid(b))[0];
   const saved = Math.round((1 - mid(best) / mid('subway')) * 100);
   return (

@@ -8,6 +8,8 @@ describe('share links', () => {
     s = change(s, 'slip', 'speed', 25);
     s = change(s, 'crowd', 'perHour', 9000);
     s = change(s, 'pods', 'sharing', true);
+    s = change(s, 'slip', 'front', true);
+    s = change(s, 'sleeve', 'aisle', 1);
     s = { ...s, burst: { station: 2, people: 750 }, burstOn: true, travellers: [{ ...s.travellers[0], name: 'Zoë & Co', dest: 9 }, s.travellers[1]] };
     expect(fromHash(toHash(s))).toEqual(s);
   });

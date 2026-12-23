@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { costs } from '../src/sim/costs';
+import { Tail } from '../src/sim/designs/tail';
+import { Engine } from '../src/sim/engine';
+import { defaultParams, type Params } from '../src/sim/params';
+import { standardHour } from '../src/sim/standardHour';
+import type { Rider } from '../src/sim/types';
+import { cheapest, option, type Option, withTrains } from '../src/sim/versus';
+
+const tweak = (f: (p: Params) => void, scale: 'sketch' | 'city' = 'sketch') => {
+  const p = defaultParams(scale);
+  f(p);
+  return p;
+};
+const design = (id: 'slip' | 'sleeve', p: Params) => (new Engine(id, p) as any).design as Tail;
+
+describe('joining at the back', () => {
+  it('matches the hand calculation for how long the way through is open', () => {
+    // 1,000 m less two 182 m ramps and the gap, at 20 m/s, less closing up and 2 s for the doors.
+    // Slip: 10 m gap closed at 2 m/s takes 6.8 s. City sleeve: 30 m at 3 m/s takes 12.7 s.
+    const p = defaultParams('city');
+    expect(design('slip', p).open).toBeCloseTo((1000 - 363.6 - 10) / 20 - 6.82 - 2, 1);
+    expect(design('sleeve', p).open).toBeCloseTo((1000 - 363.6 - 30) / 20 - 12.73 - 2, 1);
+    expect(design('slip', p).passes).toBe(45);
+  });
+  it.each(['slip', 'sleeve'] as const)('%s: people going one stop never leave the car they boarded', (id) => {
+    const e = new Engine(id, defaultParams());
+    const seen = new Map<Rider, Set<string>>();
+    for (let t = 0; t < 2400; t += 2) {
+      e.advanceTo(t);
+      for (const v of e.vehicles()) for (const r of v.car?.people() ?? []) if (r.hops === 1 && !r.detour) seen.set(r, (seen.get(r) ?? new Set()).add(v.id));
+    }
+    expect(seen.size).toBeGreaterThan(200);
+    for (const cars of seen.values()) expect(cars.size).toBe(1);
+  });
+  it.each(['slip', 'sleeve'] as const)('%s: nobody misses their way through on an ordinary day', (id) => {
+    for (const scale of ['sketch', 'city'] as const) expect(standardHour(id, defaultParams(scale)).detours).toBeLessThan(0.03);
+  });
+  it('never sends more people through one opening than it can pass', () => {
+    const p = tweak((q) => (q.crowd.perHour = 60000), 'city');
+    const e = new Engine('slip', p);
+    const most = design('slip', p).passes;
+    e.advanceTo(600);
+    const group = '0.0';
+    let inside = new Set<Rider>();
+    let crossed = 0;
+    let tail = '';
+    for (let t = 600; t < 1500; t += 0.5) {
+      e.advanceTo(t);
+      const views = e.vehicles();
+      const now = new Set(views.filter((v) => v.group === group).flatMap((v) => v.car!.people()));
+      const rear = views.find((v) => v.group === group)!;
+      const docked = views.find((v) => v.kind === 'slip' && v.lane === 0 && v.side === 0 && Math.abs(v.s - (rear.s - rear.len)) < 1e-6)?.id ?? tail;
+      if (docked !== tail) [tail, crossed] = [docked, 0];
+      crossed += [...now].filter((r) => !inside.has(r)).length + [...inside].filter((r) => !now.has(r)).length;
+      if (t > 700) expect(crossed).toBeLessThanOrEqual(most + 1);
+      inside = now;
+    }
+  });
+  it('slows down, and says so, when the car could not join and drop off between stations', () => {
+    for (const id of ['slip', 'sleeve'] as const) {
+      const e = new Engine(id, tweak((p) => (p[id].speed = 35)));
+      expect(e.notices.some((n) => n.kind === 'limit' && n.field === 'speed')).toBe(true);
+      expect((e as any).design.open).toBeGreaterThanOrEqual(8 - 1e-6);
+    }
+  });
+  it('charges the sleeve for its width and second rails, and nothing extra for the slip train', () => {
+    const p = defaultParams('city');
+    const main = (id: 'slip' | 'sleeve' | 'subway') => costs(id, p, standardHour(id, p)).capital.mainTrack;
+    expect(main('slip')).toBe(main('subway'));
+    // 2 m car, two 1.2 m aisles, two walls: 4.8 m against 2.9 m.
+    expect(main('sleeve')).toBeCloseTo(24 * (55 * (1 + 1.9 * 0.12) + 3), 6);
+  });
+});
+
+describe('more trains, or a sleeve?', () => {
+  it('shortens trains as they get more frequent, without losing seats', () => {
+    const p = defaultParams('city');
+    for (const id of ['slip', 'sleeve'] as const)
+      for (const n of [2, 4, 5, 10, 12]) {
+        const q = withTrains(p, id, n)[id];
+        expect(q.trains * q.cars).toBeGreaterThanOrEqual(12);
+      }
+  });
+  it('leaves out train counts that do not fit', () => {
+    expect(option('slip', defaultParams(), 16)).toBeNull();
+  });
+  it('picks the cheapest option with room to spare', () => {
+    const p = defaultParams('city');
+    const at = (id: 'slip' | 'sleeve', n: number) => option(id, p, n)!;
+    const slip = [at('slip', 10), at('slip', 12)];
+    const sleeve = [at('sleeve', 3), at('sleeve', 4), at('sleeve', 6)];
+    expect(cheapest('slip', p, slip)!.trains).toBe(12);
+    expect(cheapest('sleeve', p, sleeve)!.trains).toBe(4);
+    expect(cheapest('slip', p, [] as Option[])).toBeNull();
+  }, 60000);
+});

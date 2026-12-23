@@ -8,7 +8,7 @@ export function readTheme(): Theme {
   const v = (n: string) => css.getPropertyValue(n).trim();
   return {
     ink: v('--ink'), soft: v('--soft'), line: v('--line'), surface: v('--surface'), plane: v('--plane'), alert: v('--alert'),
-    design: { subway: v('--subway'), skip: v('--skip'), collector: v('--collector'), slip: v('--slip'), pods: v('--pods') },
+    design: { subway: v('--subway'), skip: v('--skip'), collector: v('--collector'), slip: v('--slip'), sleeve: v('--sleeve'), pods: v('--pods') },
   };
 }
 
@@ -76,6 +76,6 @@ export function spot(i: number, cap: number) {
   return order[i];
 }
 
-export const isRailCar = (v: VehicleView) => v.kind === 'train' || v.kind === 'slip' || v.kind === 'collector';
+export const isRailCar = (v: VehicleView) => v.kind === 'train' || v.kind === 'slip' || v.kind === 'collector' || v.kind === 'sleeve' || v.kind === 'shell';
 /** How long a finished traveller stays visible at their destination, in simulated seconds. */
 export const LINGER = 60;

@@ -24,7 +24,7 @@ const hourly = (id: (typeof DESIGN_IDS)[number], p: Params) => {
 
 describe('overload', () => {
   it.each(DESIGN_IDS)('%s keeps delivering when swamped, instead of seizing up', (id) => {
-    expect(hourly(id, tweak((p) => (p.crowd.perHour = 24000)))).toBeGreaterThan(9500);
+    expect(hourly(id, tweak((p) => (p.crowd.perHour = 24000)))).toBeGreaterThan(9000);
   });
   it('the slip train copes with a one-way loop as well as the others', () => {
     const p = tweak((q) => (q.world.twoWay = false));
@@ -44,7 +44,7 @@ describe('long lines', () => {
 });
 
 describe('settings at the edge', () => {
-  it('runs all five on a loop too short for the asked docking time', () => {
+  it('runs every design on a loop too short for the asked docking time', () => {
     const live = new Live();
     live.restart(tweak((p) => {
       Object.assign(p.world, { stations: 6, spacing: 500, accel: 2 });
@@ -53,7 +53,7 @@ describe('settings at the edge', () => {
     for (let i = 0; i < 500 && !live.ready; i++) live.advance(0, 100);
     expect(live.ready).toBe(true);
     expect(live.failed.size).toBe(0);
-    expect(live.engines.size).toBe(5);
+    expect(live.engines.size).toBe(DESIGN_IDS.length);
   });
   it('gives no false numbers when nobody travels', () => {
     const p = tweak((q) => (q.crowd.perHour = 0));

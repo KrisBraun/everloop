@@ -30,7 +30,8 @@ export const defaults = (): Settings => ({
 /** Vehicle and crowd sizes differ by scale. Everything else describes the same line, so it is shared. */
 const SIZED = new Set([
   'crowd.perHour', 'subway.cars', 'subway.carCap', 'skip.cars', 'skip.carCap', 'collector.cars', 'collector.carCap', 'collector.collectorCap',
-  'collector.dockFlow', 'slip.cars', 'slip.carCap', 'pods.carriers', 'pods.docks', 'pods.berths', 'pods.fleet',
+  'collector.dockFlow', 'slip.trains', 'slip.cars', 'slip.frontCars', 'slip.carCap', 'slip.tailCap',
+  'sleeve.trains', 'sleeve.cars', 'sleeve.carCap', 'sleeve.carWidth', 'sleeve.aisle', 'sleeve.doors', 'pods.carriers', 'pods.docks', 'pods.berths', 'pods.fleet',
 ]);
 export type Section = 'world' | 'crowd' | 'prices' | DesignId;
 

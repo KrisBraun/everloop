@@ -13,7 +13,7 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   const R = big ? Math.min(Math.min(w, h) * 0.3, w / 2 - 92) : Math.min(w, h) * 0.31;
   const lane = big ? 9 : 5; // centre of each main track from the middle ring
   const side = big ? 13 : 7.5; // one step sideways
-  const thick = big ? 11 : 6;
+  const body = big ? 11 : 6;
   const colour = th.design[e.id];
   const { L, S } = e;
   const k = (2 * Math.PI * R) / L; // pixels per metre
@@ -51,7 +51,7 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
   // Platform crowds: one dot per person, piling up away from the track.
   const dot = big ? 2.8 : 2.1;
   const step = dot + (big ? 1.2 : 0.8);
-  const start = e.id === 'pods' ? 3 : e.id === 'collector' || e.id === 'slip' ? 2 : 1;
+  const start = e.id === 'pods' ? 3 : e.id === 'collector' || e.id === 'slip' || e.id === 'sleeve' ? 2 : 1;
   const arc = (2 * Math.PI * R) / S;
   let innerExtra = 0;
   for (const ln of e.lanes) {
@@ -125,14 +125,17 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
       ctx.fillStyle = colour;
       ctx.fillRect(-len / 2, -tall / 2, len, tall);
     } else if (isRailCar(v)) {
-      const car = v.car!;
+      const car = v.car;
+      const thick = body * (v.tall ?? 1);
       ctx.fillStyle = th.surface;
       ctx.fillRect(-len / 2, -thick / 2, len, thick);
       ctx.fillStyle = colour;
       ctx.globalAlpha = 0.28;
       ctx.fillRect(-len / 2, -thick / 2, len, thick);
       ctx.globalAlpha = 1;
-      if (big && car.cap <= 60) {
+      if (!car) {
+        // The sleeve itself holds nobody; its aisles are shown in the close-up.
+      } else if (big && car.cap <= 60) {
         // Room to draw everyone.
         const cols = Math.ceil(Math.sqrt((car.cap * len) / thick));
         const rows = Math.ceil(car.cap / cols);

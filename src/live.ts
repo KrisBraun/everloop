@@ -8,7 +8,7 @@ const RECENT = 1500;
 
 export interface PanelStats { waiting: number; median: number; p90: number; trips: number }
 
-/** The five running simulations, kept on one clock. */
+/** The six running simulations, kept on one clock. */
 export class Live {
   t = 0;
   /** Designs that can't run at all with the current settings. */
@@ -49,7 +49,7 @@ export class Live {
           while (e.t < this.start && performance.now() < stop) e.advanceTo(Math.min(this.start, e.t + 20));
           if (e.t >= this.start) this.todo.shift();
         } catch (err) {
-          // One design failing mustn't stop the other four.
+          // One design failing mustn't stop the others.
           console.error(id, err);
           this.engines.delete(id);
           this.failed.add(id);
@@ -59,7 +59,7 @@ export class Live {
       this.ready = !this.todo.length;
       return;
     }
-    // In small shared steps, so that if we run out of time all five are still together.
+    // In small shared steps, so that if we run out of time they are all still together.
     let left = seconds;
     while (left > 0 && performance.now() < stop) {
       const dt = Math.min(left, 0.5);
@@ -74,7 +74,7 @@ export class Live {
     if (this.ready) for (const e of this.engines.values()) e.addBurst(b.station, b.people);
   }
 
-  /** Starts someone on the same trip, at the same moment, in all five designs. */
+  /** Starts someone on the same trip, at the same moment, in every design. */
   send(who: Traveller) {
     if (!this.ready || who.origin === who.dest) return;
     for (const e of this.engines.values()) {

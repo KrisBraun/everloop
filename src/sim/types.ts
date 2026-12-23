@@ -1,5 +1,5 @@
-export type DesignId = 'subway' | 'skip' | 'collector' | 'slip' | 'pods';
-export const DESIGN_IDS: DesignId[] = ['subway', 'skip', 'collector', 'slip', 'pods'];
+export type DesignId = 'subway' | 'skip' | 'collector' | 'slip' | 'sleeve' | 'pods';
+export const DESIGN_IDS: DesignId[] = ['subway', 'skip', 'collector', 'slip', 'sleeve', 'pods'];
 
 /** One person. Stations are numbered globally unless a name ends in K (counted along a lane). */
 export interface Rider {
@@ -21,7 +21,7 @@ export interface Rider {
   wait: number;
   detour: boolean;
   seat: number;
-  /** Slip train only: the launch number of the car they need to be in. */
+  /** Front-joining slip train only: the launch number of the car they need to be in. */
   targetM: number;
   walkUntil: number;
   walkDir: number;
@@ -67,7 +67,7 @@ export class Car {
   }
 }
 
-export type VehicleKind = 'train' | 'collector' | 'slip' | 'pod' | 'carrier';
+export type VehicleKind = 'train' | 'collector' | 'slip' | 'sleeve' | 'shell' | 'aisle' | 'pod' | 'carrier';
 
 /** Where a vehicle is right now. `s` is its front, in metres along its own lane. */
 export interface VehicleView {
@@ -84,6 +84,9 @@ export interface VehicleView {
   ex: number;
   car: Car | null;
   moving: boolean;
+  /** Width compared with an ordinary car, and how far off-centre it sits. Default 1 and 0. */
+  tall?: number;
+  off?: number;
 }
 
 /** A way to get from one platform to another without changing. */

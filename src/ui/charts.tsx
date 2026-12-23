@@ -6,9 +6,9 @@ import { clock, count } from './format';
 import type { Result } from './results';
 
 const colour = (id: DesignId) => `var(--${id})`;
-type Tip = { x: number; y: number; body: ReactNode } | null;
+export type Tip = { x: number; y: number; body: ReactNode } | null;
 
-function Frame({ title, note, children, tip, busy }: { title: string; note?: ReactNode; children: ReactNode; tip?: Tip; busy?: boolean }) {
+export function Frame({ title, note, children, tip, busy }: { title: string; note?: ReactNode; children: ReactNode; tip?: Tip; busy?: boolean }) {
   return (
     <figure className={`chart${busy ? ' busy' : ''}`}>
       <figcaption>
@@ -27,13 +27,13 @@ function Frame({ title, note, children, tip, busy }: { title: string; note?: Rea
   );
 }
 
-const niceMax = (v: number, ticks = 4) => {
+export const niceMax = (v: number, ticks = 4) => {
   const raw = v / ticks || 1;
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 3, 4, 5, 10].find((m) => m * mag >= raw)! * mag;
   return { step, max: Math.ceil(v / step - 1e-9) * step };
 };
-const ticksTo = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
+export const ticksTo = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
 
 const LEFT = 126;
 const narrow = matchMedia('(max-width: 700px)');

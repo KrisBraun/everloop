@@ -73,7 +73,7 @@ export class Closeup {
     const mid = h / 2;
     const step = Math.min(34, h / 9.5);
     const tall = Math.min(28, step * 0.82);
-    const Y = (lane: number, side: number) => mid + (lane === 0 ? -1 : 1) * (step * 0.65 + side * step);
+    const Y = (lane: number, side: number) => mid + (lane === 0 ? -1 : 1) * (step * (e.id === 'sleeve' ? 0.8 : 0.65) + side * step);
     const colour = th.design[e.id];
     const S = e.S;
     const spacing = e.p.world.spacing;
@@ -111,7 +111,7 @@ export class Closeup {
     const vips: { r: Rider; x: number; y: number }[] = [];
 
     // Platforms and the people on them.
-    const parkedRows = e.id === 'pods' ? 2.7 : e.id === 'collector' || e.id === 'slip' ? 1.75 : 0.85;
+    const parkedRows = e.id === 'pods' ? 2.7 : e.id === 'collector' || e.id === 'slip' || e.id === 'sleeve' ? 1.75 : 0.85;
     const plat = Math.max(70, e.phys.carLen * 4) * px;
     for (let st = 0; st < S; st++) {
       const x = X(st * spacing);
@@ -149,7 +149,7 @@ export class Closeup {
       const len = v.len * px;
       if (Math.abs(a - b) > len + 5) continue; // straddles the far side of the loop
       if (x0 > w + 40 || x0 + len < -40) continue;
-      const y = Y(v.lane, v.kind === 'pod' ? v.side * 0.8 : v.side);
+      const y = Y(v.lane, v.kind === 'pod' ? v.side * 0.8 : v.side) + (v.off ?? 0) * tall;
       if (v.kind === 'carrier') {
         ctx.fillStyle = th.soft;
         ctx.globalAlpha = 0.45;
@@ -157,20 +157,20 @@ export class Closeup {
         ctx.globalAlpha = 1;
         continue;
       }
-      const high = v.kind === 'pod' ? Math.min(tall, 15) : tall;
+      const high = v.kind === 'pod' ? Math.min(tall, 15) : tall * (v.tall ?? 1);
       ctx.fillStyle = th.surface;
       ctx.strokeStyle = colour;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(x0 + 0.5, y - high / 2, Math.max(2, len - 1), high, Math.min(4, len / 4));
       ctx.fill();
-      ctx.globalAlpha = v.car!.n ? 0.22 : 0.06;
+      ctx.globalAlpha = v.car?.n && v.kind !== 'aisle' ? 0.22 : 0.06;
       ctx.fillStyle = colour;
       ctx.fill();
-      ctx.globalAlpha = v.kind === 'pod' && !v.car!.n ? 0.4 : 1;
-      ctx.stroke();
+      ctx.globalAlpha = v.kind === 'pod' && !v.car?.n ? 0.4 : 1;
+      if (v.kind !== 'aisle') ctx.stroke();
       ctx.globalAlpha = 1;
-      if (!v.car!.n) continue;
+      if (!v.car?.n) continue;
       const cap = v.car!.cap;
       const cols = Math.max(1, Math.ceil(Math.sqrt((cap * len) / high)));
       const rows = Math.ceil(cap / cols);

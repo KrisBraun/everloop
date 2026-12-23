@@ -6,14 +6,14 @@ import { Car, type Link, type Notice, type Rider, type VehicleView } from '../ty
 import type { Design } from './design';
 import { coreSpeed, coreTrains } from './nonstop';
 
-/** A car in use. `m` counts launches of its train; it leaves station m and stops at station m + C. */
-interface Running { id: number; m: number; t0: number; car: Car }
+/** A car in use. `m` counts launches of its train; it leaves station m and stops at station m + C. `gate` is how many people can still pass through the opening behind it. */
+interface Running { id: number; m: number; t0: number; car: Car; gate: number }
 /** One train: its cars are replaced one by one, front to back, as it goes round. */
 interface Wave { lane: number; n: number; next: number; cars: Running[] }
 
 const TURN = 25;
 
-/** Each station launches a car onto the front of the passing train; the rear car drops off to stop. */
+/** The original slip train: each station launches a car onto the front of the passing train; the rear car drops off to stop. */
 export class Slip implements Design {
   warmup: number;
   power: number;
@@ -37,7 +37,7 @@ export class Slip implements Design {
     const q = e.p.slip;
     const { accel: a, spacing } = e.p.world;
     const v = (this.v = coreSpeed(e, q.speed, this.notices));
-    const C = (this.C = Math.min(q.cars, e.S - 1));
+    const C = (this.C = Math.min(q.frontCars, e.S - 1));
     const len = (this.len = e.phys.carLen);
     this.beat = (spacing - len) / v;
     const lap = this.beat * e.S;
@@ -45,7 +45,7 @@ export class Slip implements Design {
     this.headway = lap / n;
     if (!this.canRide(1))
       this.notices.push({
-        kind: 'tight', field: q.speed > 20 ? 'speed' : 'cars', need: this.walkNeeded(1), have: Math.max(0, this.walkWindow(1)),
+        kind: 'tight', field: q.speed > 20 ? 'speed' : 'frontCars', need: this.walkNeeded(1), have: Math.max(0, this.walkWindow(1)),
         text: `There isn't time to walk to the rear car before the next station. Riders going one stop have to overshoot and come back.`,
       });
 
@@ -102,7 +102,7 @@ export class Slip implements Design {
           r.targetM = m + r.hops - C;
           e.depart(r);
         }
-        w.cars.unshift({ ...ready, m, t0 });
+        w.cars.unshift({ ...ready, m, t0, gate: 0 });
         const kg = e.phys.carTare + ready.car.n * RIDER_KG;
         e.meter.hop(kg, trainDrag(C, this.len) / C, v, accel, C * spacing);
         e.meter.carKm += (C * spacing) / 1000;
@@ -110,6 +110,7 @@ export class Slip implements Design {
 
       const joined = w.cars.filter((c) => t - c.t0 >= ramp && t - c.t0 < dropAge);
       this.refused.clear();
+      for (const c of joined) c.gate = Math.min(c.gate + e.p.slip.gangway * DT, 6);
       joined.forEach((c, i) => {
         for (const r of c.car.people()) this.walk(w, r, joined, i, t);
       });
@@ -138,6 +139,8 @@ export class Slip implements Design {
     const way = this.wants(r, joined, i);
     const to = way ? joined[i + way] : undefined;
     if (!to) return;
+    const gate = way > 0 ? here : to;
+    if (gate.gate < (to.car.full ? 2 : 1)) return;
     let other: Rider | undefined;
     if (to.car.full) {
       // Two people can squeeze past each other, if someone there is coming this way or doesn't mind.
@@ -152,6 +155,7 @@ export class Slip implements Design {
       }
       to.car.remove(other);
     }
+    gate.gate -= other ? 2 : 1;
     here.car.remove(r);
     to.car.add(r);
     this.stroll(r, way, t);

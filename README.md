@@ -1,6 +1,6 @@
 # Everloop
 
-Five ways to run a train in a circle, simulated person by person. Built to explore a story idea about a
+Six ways to run a train in a circle, simulated person by person. Built to explore a story idea about a
 train that never stops, so the numbers are meant to be **directional**: which design wins, roughly by
 how much, and why. Don't budget a railway with them.
 
@@ -21,12 +21,13 @@ npm run report    # the main numbers in the terminal; add "sketch" or "city" for
 | Subway | Stops everywhere. |
 | Skip-stop subway | Each train skips one station in three. |
 | Collector cars | The train never stops. A shuttle runs alongside while people step across. |
-| Slip train | Each station couples a car to the front of the moving train; the rear car drops off to stop. |
+| Slip train | The rear car drops off to stop, and the station's own car joins behind. People pass through one opening. A switch brings back the original version, where cars join at the front. |
+| Sleeve train | As above, but a narrow station car slides inside the last section, between two one-way aisles. Needs a wider tunnel. |
 | Pods | Moving carriers pick up and drop off 2- and 4-person pods. |
 
 ## How the model works
 
-- Every rider is an individual. The same people, with the same trips, arrive in all five designs.
+- Every rider is an individual. The same people, with the same trips, arrive in all six designs.
 - **What stands out:** the never-stopping designs win when trips are spread out, and lose when half of them head to two
   downtown stations, because everyone for one stop has to fit in one car (or enough pods).
 - Vehicles follow exact motion rules (top speed, acceleration). The animation and the charts run the same
@@ -39,7 +40,22 @@ npm run report    # the main numbers in the terminal; add "sketch" or "city" for
   lights, air conditioning and stations.
 
 **What makes it fair:** same riders, top speed and comfort limits, and core trains about every three
-minutes. That's a choice, and it matters. Change train counts to test another basis.
+minutes, except where a design can't carry the city's riders that way: there the slip train runs every
+50 seconds and the sleeve every two and a half minutes. That's a choice, and it matters. Change train
+counts to test another basis.
+
+## More trains, or a sleeve?
+
+This section of the page runs the slip and sleeve trains with 2 to 12 trains each way and finds the
+cheapest of each that carries the current riders with 10% to spare. Trains get shorter as they get more
+frequent, so total seats stay about the same. The answer at city size, with trips spread evenly:
+
+- Costs are about equal. The slip train needs three times as many trains, but no wider tunnel, and
+  passengers gain because trains come more often.
+- The slip train tops out near 50,000 riders an hour, or 30,000 when half of all trips go downtown. The
+  sleeve goes well past 100,000, or about 60,000 downtown.
+- The opening matters most. At 3 people a second instead of 2, close to the full width of the car, the
+  slip train needs 8 trains, costs the same as the sleeve all in, and is much cheaper to build.
 
 ## Where the prices come from
 
@@ -53,7 +69,7 @@ All are round assumptions, editable on the page. City-size values were checked f
 - Moving a metro car takes about 2 to 3.5 kWh per km
   ([Tianjin study](https://aminer.org/pub/654dee76939a5f4082eacb8d/characteristics-and-assessment-of-the-electricity-consumption-of-metro-systems-a-case),
   [IEA/UITP](https://www.iea.org/files/imports/events/186/3.1LaurentDauby.pdf)); the model gives 2.4.
-- Nobody has built the never-stopping designs, so side track, junction, pod, dock and berth prices are guesses.
+- Nobody has built the never-stopping designs, so side track, junction, pod, dock, berth, sleeve and wider-tunnel prices are guesses.
 - [Slip coaches](https://en.wikipedia.org/wiki/Slip_coach) were real, in Britain, from 1858 to 1960.
 
 ## What it leaves out

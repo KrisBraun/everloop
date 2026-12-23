@@ -64,7 +64,9 @@ describe.each(DESIGN_IDS)('%s', (id: DesignId) => {
         const u = moved / h;
         if (was) {
           expect(u).toBeGreaterThanOrEqual(-1e-6);
-          expect(u).toBeLessThanOrEqual(v + 1e-6);
+          // Cars joining at the back run a little faster than the train to catch it.
+          const closing = id === 'slip' || id === 'sleeve' ? p[id].dock : 0;
+          expect(u).toBeLessThanOrEqual(v + closing + 1e-6);
           if (!Number.isNaN(was.u)) expect(Math.abs(u - was.u)).toBeLessThanOrEqual(1.1 * h + 1e-6);
         }
         last.set(x.id, { s: x.s, u });
@@ -77,7 +79,7 @@ describe.each(DESIGN_IDS)('%s', (id: DesignId) => {
         const p = tweak((q) => {
           Object.assign(q.world, { spacing, accel, stations, twoWay });
           for (const d of DESIGN_IDS) q[d].speed = speed;
-          for (const d of ['subway', 'skip', 'collector', 'slip'] as const) Object.assign(q[d], { trains: 12, cars: 8 });
+          for (const d of ['subway', 'skip', 'collector', 'slip', 'sleeve'] as const) Object.assign(q[d], { trains: 12, cars: 8 });
           q.collector.minDock = 60;
         });
         const e = new Engine(id, p);
@@ -132,20 +134,22 @@ describe('collector', () => {
   });
 });
 
-describe('slip train', () => {
+describe('front-joining slip train', () => {
+  const front = (f: (p: Params) => void = () => {}, scale: 'sketch' | 'city' = 'sketch') => tweak((p) => { p.slip.front = true; if (scale === 'city') p.slip.trains = 3; f(p); }, scale);
   it('allows neighbouring stops at 20 m/s but not at 25', () => {
-    expect(new Engine('slip', defaultParams()).notices).toEqual([]);
-    const n = new Engine('slip', tweak((p) => (p.slip.speed = 25))).notices;
+    expect(new Engine('slip', front()).notices).toEqual([]);
+    const n = new Engine('slip', front((p) => (p.slip.speed = 25))).notices;
     expect(n).toHaveLength(1);
     expect(n[0].need!).toBeGreaterThan(n[0].have!);
   });
   it('gets nearly everyone to the right car without a detour by default', () => {
-    const e = new Engine('slip', defaultParams());
+    const e = new Engine('slip', front());
     e.advanceTo(3600);
+    check(e);
     expect(e.finished.filter((r) => r.detour).length / e.finished.length).toBeLessThan(0.02);
   });
   it('works at city scale too', () => {
-    expect(new Engine('slip', defaultParams('city')).notices).toEqual([]);
+    expect(new Engine('slip', front(() => {}, 'city')).notices).toEqual([]);
   });
 });
 
@@ -168,12 +172,14 @@ describe('pods', () => {
 });
 
 describe('fleet counts', () => {
-  it.each(['subway', 'collector', 'slip'] as const)('%s bills for exactly the cars it runs', (id) => {
+  it.each(['subway', 'collector', 'slip', 'sleeve'] as const)('%s bills for exactly the cars it runs', (id) => {
     for (const scale of ['sketch', 'city'] as const) {
       const e = new Engine(id, defaultParams(scale));
       for (const t of [0, 500, 1700]) {
         e.advanceTo(t);
-        expect(e.vehicles().length).toBe(e.fleet.cars);
+        const views = e.vehicles();
+        expect(views.filter((v) => v.kind !== 'shell' && v.kind !== 'aisle').length).toBe(e.fleet.cars);
+        expect(views.filter((v) => v.kind === 'shell').length).toBe(e.fleet.sleeves ?? 0);
       }
     }
   });

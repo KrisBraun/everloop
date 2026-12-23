@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATIONS } from '../content/stations';
-import { BASIS, STORY } from '../content/story';
+import { BASIS, FRONT, STORY } from '../content/story';
 import { Live, type PanelStats } from '../live';
 import { Closeup, type Camera } from '../render/closeup';
 import { drawLoop } from '../render/loop';
@@ -12,6 +12,7 @@ import { Compare } from './Compare';
 import { Check, Choice, Slider, StationPick, valueOf } from './controls';
 import { clock, count } from './format';
 import { useResults } from './results';
+import { Versus } from './Versus';
 
 const SPEEDS: [number, string][] = [[1, '1×'], [5, '5×'], [15, '15×'], [60, '60×']];
 const GLYPH: Record<Traveller['shape'], string> = { star: '★', diamond: '◆', triangle: '▲', square: '■' };
@@ -123,7 +124,8 @@ export function App() {
   };
 
   const notices = (id: DesignId): Notice[] => live.current.engines.get(id)?.notices ?? [];
-  const story = STORY[picked];
+  const tell = (id: DesignId) => (id === 'slip' && p.slip.front ? { ...STORY.slip, ...FRONT } : STORY[id]);
+  const story = tell(picked);
   const ready = live.current.ready;
   const flagged = new Map(notices(picked).map((n) => [n.field, n.kind]));
 
@@ -132,7 +134,7 @@ export function App() {
       <header>
         <div>
           <h1>Everloop</h1>
-          <p>Five ways to run a train in a circle. Every dot is one person, and the same people turn up in all five.</p>
+          <p>Six ways to run a train in a circle. Every dot is one person, and the same people turn up in all six.</p>
         </div>
         <div className="header-actions">
           <span role="status">{copied}</span>
@@ -149,19 +151,19 @@ export function App() {
         <Choice label="Size of the line" value={s.scale} options={[['sketch', 'Small line'], ['city', 'City size']]} onChange={(scale) => setS((x) => ({ ...x, scale }))} />
       </div>
 
-      <section className="panels" aria-label="The five designs">
+      <section className="panels" aria-label="The six designs">
         {DESIGN_IDS.map((id) => {
           const st: PanelStats | null = live.current.stats(id);
           const tight = notices(id).find((n) => n.kind === 'tight');
           return (
             <button type="button" key={id} className="panel" aria-pressed={picked === id} onClick={() => setPicked(id)} style={{ '--c': `var(--${id})` } as React.CSSProperties}>
               <span className="panel-name"><i />{STORY[id].name}</span>
-              <span className="panel-hook">{STORY[id].hook}</span>
+              <span className="panel-hook">{tell(id).hook}</span>
               <canvas ref={(el) => { small.current[id] = el; }} aria-hidden />
               <span className="panel-stats">
                 <span><b>{st?.trips ? clock(st.median) : '–'}</b>median trip</span>
                 <span><b>{st?.trips ? clock(st.p90) : '–'}</b>slowest 10%</span>
-                <span><b>{st ? count(st.waiting) : '–'}</b>on platforms</span>
+                <span><b>{st ? count(st.waiting) : '–'}</b>waiting</span>
               </span>
               {live.current.failed.has(id) && <span className="badge">⚠ Can't run with these settings</span>}
               {tight && <span className="badge tight">⚠ Next stop too close</span>}
@@ -225,7 +227,8 @@ export function App() {
           <canvas ref={large} className="large" aria-label={`The whole ${story.name} loop`} role="img" />
           <div className="tune">
             <h3>Tune the {story.name.toLowerCase()}</h3>
-            {FIELDS[picked].map((f) => (
+            {picked === 'slip' && <Choice label="Where the new car joins" value={p.slip.front ? 1 : 0} options={[[0, 'Joins at the back'], [1, 'Joins at the front']]} onChange={(v) => set('slip', 'front', v === 1)} />}
+            {FIELDS[picked].filter((f) => f.front === undefined || f.front === p.slip.front).map((f) => (
               <Slider key={f.key} field={f} value={valueOf(p, picked, f.key)} scale={s.scale} flag={flagged.get(f.key)} onChange={(v) => set(picked, f.key, v)} />
             ))}
             {picked === 'pods' && <Check checked={p.pods.sharing} onChange={(v) => set('pods', 'sharing', v)}>Strangers going to the same station share a pod</Check>}
@@ -244,9 +247,11 @@ export function App() {
 
       <Compare s={s} results={results} stale={stale} onBurst={(burstOn) => setS((x) => ({ ...x, burstOn }))} names={names} basis={BASIS} />
 
+      <Versus p={p} idle={!stale.size && DESIGN_IDS.every((id) => results[s.scale][id]?.sweeping === false)} />
+
       <section className="world">
         <h2>The line and its riders</h2>
-        <p>These apply to all five designs.</p>
+        <p>These apply to all six designs.</p>
         <div className="sliders">
           {FIELDS.world.map((f) => <Slider key={f.key} field={f} value={valueOf(p, 'world', f.key)} scale={s.scale} onChange={(v) => set('world', f.key, v)} />)}
           <SpeedAll s={s} setS={setS} />

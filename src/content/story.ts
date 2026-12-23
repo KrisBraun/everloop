@@ -46,12 +46,22 @@ export const STORY: Record<DesignId, Story> = {
   slip: {
     name: 'Slip train',
     short: 'Slip train',
-    hook: 'Stations add a car to the front. The rear car drops off to stop.',
-    how: 'Each station keeps one car waiting. It launches ahead of the train and couples to the front as the train catches up. Meanwhile the rear car lets go and coasts in to the platform. So the train is always moving, and always being replaced. Britain really did drop “slip coaches” from moving trains, from 1858 to 1960.',
-    ride: 'You board a parked car, feel one long push, and then a soft knock as the train arrives behind you. Then you walk. Some places are always left empty, so that people can get past. Signs overhead count down which car belongs to which station, and everyone drifts towards the back as their stop comes near.',
-    city: 'Side tracks at each station but not between them. Cheaper than collectors, with far more points to maintain.',
-    wrong: 'The car you need is full, or you fell asleep in one that has become the last. You wake up slowing down, somewhere else.',
-    scene: 'No car stays on the train for more than a few stations. So what does it mean to say it is the same train? Someone has left a message in one, and has to work out which platform it is standing at now.',
+    hook: 'The rear car drops off to stop. The station adds a new one behind.',
+    how: 'The last car lets go before each station and coasts in to the platform. As the train passes, the station’s own car launches, catches up and couples to the back. People then have under half a minute to pass through the one opening: those who just boarded go forward, and those getting off next come back. Going only one stop? Stay where you are. Britain really did drop “slip coaches” from moving trains, from 1858 to 1960.',
+    ride: 'You board a parked car, feel one long push, and then a soft knock as you meet the train. A door opens at the front and everybody is suddenly in a hurry, in both directions, through the same gap. Beyond it there are seats, and no sense of stations at all.',
+    city: 'Side tracks at each station but not between them, in ordinary tunnels. When it gets busy the answer is more trains, not bigger ones.',
+    wrong: 'You are still in the last car when the opening shuts. Nothing dramatic happens. You are simply set down one stop later, and have to wait for the next train.',
+    scene: 'Two people meet in the gap every morning, one going forward and one coming back. They have about a second and a half. It has been going on for a year.',
+  },
+  sleeve: {
+    name: 'Sleeve train',
+    short: 'Sleeve',
+    hook: 'A narrow station car slides inside the last section, between two aisles.',
+    how: 'The end of the train is a hollow section on wider rails. The station’s narrow car catches up and slides into it, and doors open down both sides at once. One aisle is only for people getting out into the train and the other only for people getting in, so nobody meets a crowd head-on. People can line up in the aisle before their car arrives.',
+    ride: 'You stand in a car barely wider than a lift while a much larger room closes around it. Then one whole wall opens. Everyone moves the same way, left to right, and it is over in seconds.',
+    city: 'A wider tunnel the whole way round and a second pair of rails inside the first. After that it can grow a long way without digging again.',
+    wrong: 'A door sticks and the car can’t be let go. It stays inside, so the next station’s car has nowhere to go, and a platform full of people watches the train pass.',
+    scene: 'A child asks which one is the real train, the one outside or the one inside. The guard has worked here for thirty years and has to think about it.',
   },
   pods: {
     name: 'Pods',
@@ -65,5 +75,14 @@ export const STORY: Record<DesignId, Story> = {
   },
 };
 
+/** The slip train's original version, which can be switched back on. */
+export const FRONT: Partial<Story> = {
+  hook: 'Stations add a car to the front. The rear car drops off to stop.',
+  how: 'Each station keeps one car waiting. It launches ahead of the train and couples to the front as the train catches up, while the rear car lets go and coasts in to the platform. Riders walk back through the train to the car that will drop at their stop, so the train is always being replaced from front to back.',
+  ride: 'You board a parked car, feel one long push, and then a soft knock as the train arrives behind you. Then you walk. Some places are always left empty, so that people can get past, and everyone drifts towards the back as their stop comes near.',
+  wrong: 'The car you need is full, or you fell asleep in one that has become the last. You wake up slowing down, somewhere else.',
+  scene: 'No car stays on the train for more than a few stations. So what does it mean to say it is the same train? Someone has left a message in one, and has to work out which platform it is standing at now.',
+};
+
 export const BASIS =
-  'To start with, all five face the same riders, top speed and comfort limits, and the big trains come about every three minutes. That takes six subway trains each way but only three that never stop, because they finish a lap sooner. Pods get enough docks, berths and vehicles to carry about as many people as the subway. The sliders let you try other terms.';
+  'To start with, all six face the same riders, top speed and comfort limits. On the small line the big trains come about every three minutes, which takes six subway trains each way but only three that never stop, because they finish a lap sooner. At city size the slip train has to come every 50 seconds and the sleeve train every two and a half minutes to carry everyone. Pods get enough docks, berths and vehicles to carry about as many people as the subway. The sliders let you try other terms.';
