@@ -167,6 +167,9 @@ export class Engine {
   get fleet() {
     return this.design.fleet;
   }
+  get siding() {
+    return this.design.siding;
+  }
   get tracks() {
     return this.design.tracks;
   }

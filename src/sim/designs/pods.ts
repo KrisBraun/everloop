@@ -1,6 +1,7 @@
 import { DT, type Engine } from '../engine';
 import { mod, runPos } from '../motion';
 import { POD, RIDER_KG } from '../params';
+import { RAMP, sideAt, type Siding } from '../siding';
 import { Car, type Link, type Notice, type Rider, type VehicleView } from '../types';
 import type { Design } from './design';
 import { coreSpeed } from './nonstop';
@@ -30,6 +31,7 @@ export class Pods implements Design {
   notices: Notice[] = [];
   fleet;
   tracks;
+  siding: Siding;
   frequency: number;
   readonly pods: Pod[] = [];
   private v: number;
@@ -79,6 +81,10 @@ export class Pods implements Design {
     this.fleet = { cars: 0, pods: this.pods.length, docks, berths: q.berths * e.S, coreTrains: 0 };
     const siding = Math.min(spacing, (v * v) / a + q.docks * POD.pitch) / 1000;
     this.tracks = { main: (e.L / 1000) * both, side: siding * e.S * both, junctions: 2 * e.S * both };
+    // Pods switch across at full speed, level with their docks: all of them before the first has to
+    // brake, and none before the last has caught up.
+    const brake = (v * v) / 2 / a;
+    this.siding = { start: -(brake + q.docks * POD.pitch + RAMP), end: brake + RAMP, ramp: RAMP, brake };
     this.power = this.pods.length * POD.kW + docks * POD.dockKW;
     this.frequency = (3600 * this.count * v) / e.L;
   }
@@ -251,20 +257,25 @@ export class Pods implements Design {
   vehicles(t: number): VehicleView[] {
     const { e, v } = this;
     const { spacing, accel } = e.p.world;
-    const ramp = v / accel;
     const out: VehicleView[] = [];
     for (const c of this.carriers)
       out.push({ id: `r${c.lane}.${c.c}`, group: `${c.lane}.${c.c}`, kind: 'carrier', lane: c.lane, s: v * t + (c.c * e.L) / this.count, len: c.docks.length * POD.pitch, side: 0, ex: 0, car: null, moving: true });
-    const show = (pod: Pod, lane: number, s: number, side: number, ex: number, moving = false) =>
-      out.push({ id: `p${pod.id}`, kind: 'pod', lane: Math.min(lane, e.lanes.length - 1), s, len: POD.len, side, ex, car: pod.car, moving });
+    const route = (pod: Pod) => ({ from: pod.startK * spacing, to: (pod.startK + pod.hops) * spacing });
+    const glide = (pod: Pod) => {
+      if (!pod.hops) return undefined; // hasn't been anywhere yet
+      const from = pod.startK * spacing - pod.dock * POD.pitch;
+      return { lane: pod.lane, via: route(pod), from, to: from + pod.hops * spacing, at: from + v * (t - pod.t0) - (v * v) / 2 / accel, ex: pod.dock };
+    };
+    const show = (pod: Pod, lane: number, s: number, side: number, ex: number, via?: VehicleView['via'], moving = false) =>
+      out.push({ id: `p${pod.id}`, kind: 'pod', lane: Math.min(lane, e.lanes.length - 1), s, len: POD.len, side, ex, car: pod.car, moving, via, glide: glide(pod) });
+
     for (const pod of this.pods) {
       if (pod.state !== 'moving') continue;
       const d = pod.hops * spacing;
-      const age = t - pod.t0;
-      const up = Math.min(1, Math.max(0, age / ramp));
-      const down = Math.min(1, Math.max(0, (age - d / v) / ramp));
-      show(pod, pod.lane, pod.startK * spacing + runPos(d, v, accel, age) - pod.dock * POD.pitch,
-        Math.max(1 - Math.max(0, up * 2 - 1), Math.min(1, down * 2)), pod.dock * Math.min(up, 1 - down), true);
+      const from = pod.startK * spacing - pod.dock * POD.pitch;
+      const via = route(pod);
+      const x = from + runPos(d, v, accel, t - pod.t0);
+      show(pod, pod.lane, x, sideAt(this.siding, via, x), pod.dock, via, true);
     }
     // Berths and parked pods are shared by both platforms; half are drawn on each side.
     this.stations.forEach((s, st) => {

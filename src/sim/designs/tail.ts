@@ -2,6 +2,7 @@ import { DT, type Engine } from '../engine';
 import { trainDrag } from '../meter';
 import { mod } from '../motion';
 import { RIDER_KG, WALL, WALK_FLOW } from '../params';
+import { RAMP, sideAt, type Siding } from '../siding';
 import { Car, type Link, type Notice, type Rider, type VehicleView } from '../types';
 import type { Design, Fleet, Tracks } from './design';
 import { coreTrains } from './nonstop';
@@ -44,6 +45,7 @@ export class Tail implements Design {
   notices: Notice[] = [];
   fleet: Fleet;
   tracks: Tracks;
+  siding: Siding;
   frequency: number;
   /** Seconds the way through is open at each docking. */
   readonly open: number;
@@ -129,6 +131,14 @@ export class Tail implements Design {
       main: (e.L / 1000) * both, side: siding * e.S * both, junctions: 2 * e.S * both,
       wider: Math.max(0, this.width - e.phys.width), innerRails: this.sleeve,
     };
+
+    // The switch out comes once the released car has dropped clear of the train, or out of the sleeve.
+    const free = this.sleeve ? Math.sqrt((2 * len) / a) : 1.5;
+    const start = Math.min(-5, v * free - 0.5 * a * free * free - this.brake);
+    const ramp = Math.max(5, Math.min(RAMP, -start - len - 2));
+    // The switch in comes once the back of the passing train is ahead of the station car.
+    const clear = Math.max(0, v - Math.sqrt(2 * a * GAP)) ** 2 / 2 / a;
+    this.siding = { start, end: clear + ramp, ramp, brake: this.brake };
     this.power = (this.fleet.cars + this.fleet.sleeves!) * e.phys.carKW;
   }
 
@@ -350,47 +360,42 @@ export class Tail implements Design {
   }
 
   vehicles(t: number): VehicleView[] {
-    const { e, speed: v, len, K } = this;
-    const { spacing, accel } = e.p.world;
+    const { e, len, K } = this;
+    const { spacing } = e.p.world;
     const kind = this.sleeve ? 'sleeve' : 'slip';
     const out: VehicleView[] = [];
-    const clamp = (x: number) => Math.min(1, Math.max(0, x));
     // How the parts of a sleeve section sit side by side, as shares of an ordinary car's width.
     const w0 = e.phys.width;
     const { carWidth, aisle } = e.p.sleeve;
     const tall = this.sleeve ? carWidth / w0 : 1;
     const off = (carWidth / 2 + WALL + aisle / 2) / w0;
 
-    // When the back of the train has passed, the station car can move across behind it.
-    const clear = (v - Math.min(v, Math.sqrt(2 * accel * GAP))) / accel;
-    const slideOut = this.sleeve ? Math.sqrt((2 * len) / accel) : 1.5;
+    // Places are counted from the back of the train, where the station cars come and go.
     for (const tr of this.trains) {
       const group = `${tr.lane}.${tr.i}`;
       const rear = this.rear(tr, t);
       tr.core.forEach((car, c) =>
-        out.push({ id: `c${group}.${c}`, group, kind: 'train', lane: tr.lane, s: rear + (K - c) * len, len, side: 0, ex: c, car, moving: true }),
+        out.push({ id: `c${group}.${c}`, group, kind: 'train', lane: tr.lane, s: rear + (K - c) * len, len, side: 0, ex: c - K, car, moving: true }),
       );
       if (this.sleeve) {
-        const part = { group, lane: tr.lane, s: rear, len, side: 0, ex: K, moving: true };
+        const part = { group, lane: tr.lane, s: rear, len, side: 0, ex: 0, moving: true };
         out.push({ ...part, id: `v${group}`, kind: 'shell', car: null, tall: this.width / w0 });
         out.push({ ...part, id: `i${group}`, kind: 'aisle', car: tr.inn, tall: aisle / w0, off: -off });
         out.push({ ...part, id: `o${group}`, kind: 'aisle', car: tr.out, tall: aisle / w0, off });
       }
       for (const run of tr.runs) {
-        const age = t - run.t0;
-        const gone = t - this.releaseTime(tr, run.m);
+        const via = { from: run.m * spacing, to: (run.m + 1) * spacing };
+        const s = via.from + this.along(tr, run, t);
         out.push({
           id: `k${run.id}`, kind, lane: tr.lane, len, car: run.car, moving: true, tall,
-          s: run.m * spacing + this.along(tr, run, t),
-          side: gone > 0 ? clamp((gone - slideOut) / 5) : 1 - clamp((age - clear) / (v / accel + 1 - clear)),
-          ex: K * (gone > 0 ? 1 - clamp(gone / 9) : clamp(age / (v / accel + this.closeTime))),
+          s, via, side: sideAt(this.siding, via, s), ex: 0,
         });
       }
     }
     this.waiting.forEach((stations, lane) =>
       stations.forEach((list, k) =>
         list.forEach(({ id, car }, place) =>
-          out.push({ id: `k${id}`, kind, lane, len, car, moving: false, tall, s: k * spacing - place * (len + 2), side: 1, ex: place }),
+          out.push({ id: `k${id}`, kind, lane, len, car, moving: false, tall, s: k * spacing - place * (len + 2), side: 1, ex: place, via: { from: k * spacing, to: k * spacing } }),
         ),
       ),
     );

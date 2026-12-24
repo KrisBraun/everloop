@@ -1,4 +1,5 @@
 import type { Engine } from '../sim/engine';
+import { glide, sideAt, sidingAt, type Siding } from '../sim/siding';
 import type { VehicleView } from '../sim/types';
 import { drawTraveller, isRailCar, LINGER, jitter, prepare, spot, type Theme, waitedLong } from './shared';
 
@@ -34,19 +35,36 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
     ctx.arc(cx, cy, radius(ln, 0), 0, Math.PI * 2);
     ctx.stroke();
   }
-  const share = Math.min(1, e.tracks.side / Math.max(1e-9, e.tracks.main));
-  if (share > 0) {
-    ctx.globalAlpha = 0.7;
-    for (const ln of e.lanes)
+  // Vehicles are drawn longer than life, so the side tracks have to be too.
+  const docks = e.fleet.docks / e.lanes.length;
+  const pitch = docks ? Math.max(5 * k, Math.min(big ? 4 : 2.6, (0.85 * 2 * Math.PI * R) / docks)) : 0;
+  const carLen = Math.max(e.phys.carLen * k, big ? 18 : 7);
+  let g: Siding | undefined;
+  if (e.siding) {
+    const real = e.siding;
+    const ramp = Math.max(real.ramp * k, big ? 8 : 4);
+    const before = Math.max(docks ? 6 * pitch : carLen / 2 + 1, (-real.start - real.ramp) * k);
+    const after = (real.end - real.ramp) * k + (docks ? 0 : carLen / 2);
+    g = { start: -(before + ramp) / k, end: (after + ramp) / k, ramp: ramp / k, brake: real.brake };
+  }
+  ctx.globalAlpha = 0.7;
+  for (const ln of e.lanes) {
+    if (!g && e.tracks.side >= e.tracks.main) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius(ln, 1), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (g)
       for (let i = 0; i < S; i++) {
-        const a = (i / S) * 2 * Math.PI - Math.PI / 2;
-        const half = (share * Math.PI) / S;
         ctx.beginPath();
-        ctx.arc(cx, cy, radius(ln, 1), a - half, a + half);
+        for (let n = 0; n <= 40; n++) {
+          const x = g.start + (n / 40) * (g.end - g.start);
+          ctx.lineTo(...at(ln, i * e.p.world.spacing + x, sidingAt(g, x)));
+        }
         ctx.stroke();
       }
-    ctx.globalAlpha = 1;
   }
+  ctx.globalAlpha = 1;
 
   // Platform crowds: one dot per person, piling up away from the track.
   const dot = big ? 2.8 : 2.1;
@@ -99,27 +117,46 @@ export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Th
 
   // Vehicles.
   const views = e.vehicles(t).filter((v) => v.side < 3);
-  const docks = e.fleet.docks / e.lanes.length;
-  const pitch = docks ? Math.max(5 * k, Math.min(big ? 4 : 2.6, (0.85 * 2 * Math.PI * R) / docks)) : 0;
-  const place = (v: VehicleView): { len: number; s: number } => {
-    if (v.kind === 'carrier') return { len: (v.len / 5) * pitch, s: v.s };
-    if (v.kind === 'pod') return { len: Math.max(1.4, pitch - (big ? 0.8 : 0.4)), s: v.s - v.ex * (pitch / k - 5) };
-    const len = Math.max(v.len * k, big ? 26 : 10);
-    return { len, s: v.s - v.ex * ((len + 1) / k - v.len) };
+  /** Drawn length in pixels, front in metres along the lane, and the stations whose side tracks it uses. */
+  const place = (v: VehicleView): { len: number; s: number; lane: number; via?: VehicleView['via'] } => {
+    const lane = v.lane;
+    if (v.kind === 'carrier') return { len: (v.len / 5) * pitch, s: v.s, lane };
+    const pod = v.kind === 'pod';
+    const len = pod ? Math.max(1.4, pitch - (big ? 0.8 : 0.4)) : Math.max(v.len * k, carLen);
+    const extra = pod ? pitch / k - 5 : (len + 1) / k - v.len; // metres added per place in the train
+    // Where there are side tracks, a stretched car stays centred on the real one, so it stops in the middle of them.
+    const shift = g && !pod ? (len / k - v.len) / 2 : 0;
+    if (v.glide) {
+      const { from, to, ex } = v.glide;
+      const brake = g!.brake;
+      const seen = v.glide.at - ex * extra;
+      if (v.moving || seen < to + brake) return { len, s: glide(from, to, seen, brake) + shift, lane: v.glide.lane, via: v.glide.via };
+    }
+    return { len, s: v.s - v.ex * extra + shift, lane, via: v.via };
   };
   const later: (() => void)[] = [];
   for (const v of views) {
-    const { len, s } = place(v);
-    const centre = s - len / k / 2;
-    const [x, y] = at(v.lane, centre, Math.min(v.side, 2));
+    const { len, s, lane: ln, via } = place(v);
+    if (v.kind === 'carrier') {
+      // Long enough that it has to bend with the track.
+      const [a0, a1] = [angle(ln, s - len / k), angle(ln, s)];
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius(ln, v.side), Math.min(a0, a1), Math.max(a0, a1));
+      ctx.strokeStyle = th.line;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      continue;
+    }
+    // Both ends sit on the rails.
+    const end = (m: number) => at(ln, m, g && via ? sideAt(g, via, m) : Math.min(v.side, 2));
+    const [fx, fy] = end(s);
+    const [rx, ry] = end(s - len / k);
+    const [x, y] = [(fx + rx) / 2, (fy + ry) / 2];
     ctx.save();
     ctx.translate(x, y);
     // Local x points the way the vehicle travels.
-    ctx.rotate(angle(v.lane, centre) + (v.lane === 0 ? Math.PI / 2 : -Math.PI / 2));
-    if (v.kind === 'carrier') {
-      ctx.fillStyle = th.line;
-      ctx.fillRect(-len / 2, -1, len, 2);
-    } else if (v.kind === 'pod') {
+    ctx.rotate(Math.atan2(fy - ry, fx - rx));
+    if (v.kind === 'pod') {
       const tall = big ? 5 : 3;
       ctx.globalAlpha = v.car!.n ? 1 : 0.3;
       ctx.fillStyle = colour;

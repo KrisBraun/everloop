@@ -1,5 +1,6 @@
 import type { Engine } from '../sim/engine';
 import { mod } from '../sim/motion';
+import { sideAt, sidingAt } from '../sim/siding';
 import type { Rider, VehicleView } from '../sim/types';
 import { label } from './loop';
 import { drawTraveller, jitter, LINGER, prepare, spot, type Theme, waitedLong } from './shared';
@@ -78,7 +79,7 @@ export class Closeup {
     const S = e.S;
     const spacing = e.p.world.spacing;
 
-    // Tracks. Side track is shown only where it exists.
+    // Tracks. Station side tracks come from the same shape the vehicles follow.
     ctx.strokeStyle = th.line;
     ctx.lineWidth = 2;
     const rail = (x0: number, x1: number, y: number) => {
@@ -88,23 +89,21 @@ export class Closeup {
       ctx.stroke();
     };
     const share = Math.min(1, e.tracks.side / Math.max(1e-9, e.tracks.main));
+    const g = e.siding;
     for (const lane of e.lanes) {
       rail(0, w, Y(lane, 0));
-      if (share >= 1) rail(0, w, Y(lane, 1));
-      else if (share > 0)
-        for (let i = 0; i < S; i++) {
-          const half = (share * spacing * px) / 2;
-          const x = X(i * spacing);
-          if (x + half < 0 || x - half > w) continue;
-          const y = Y(lane, 1);
-          const ramp = Math.min(half * 0.4, 60 * px);
-          ctx.beginPath();
-          ctx.moveTo(x - half, Y(lane, 0));
-          ctx.lineTo(x - half + ramp, y);
-          ctx.lineTo(x + half - ramp, y);
-          ctx.lineTo(x + half, Y(lane, 0));
-          ctx.stroke();
-        }
+      if (share >= 1 && !g) rail(0, w, Y(lane, 1));
+      if (!g) continue;
+      for (let i = 0; i < S; i++) {
+        const x0 = X(this.x({ lane }, i * spacing));
+        const way = lane === 0 ? px : -px;
+        const ends = [x0 + g.start * way, x0 + g.end * way];
+        if (Math.max(...ends) < 0 || Math.min(...ends) > w) continue;
+        ctx.beginPath();
+        for (let n = 0; n <= 16; n++) ctx.lineTo(x0 + (g.start + (n / 16) * g.ramp) * way, Y(lane, sidingAt(g, g.start + (n / 16) * g.ramp)));
+        for (let n = 16; n >= 0; n--) ctx.lineTo(x0 + (g.end - (n / 16) * g.ramp) * way, Y(lane, sidingAt(g, g.end - (n / 16) * g.ramp)));
+        ctx.stroke();
+      }
     }
 
     const now: { r: Rider; x: number; y: number; size: number; box: string }[] = [];
@@ -149,7 +148,14 @@ export class Closeup {
       const len = v.len * px;
       if (Math.abs(a - b) > len + 5) continue; // straddles the far side of the loop
       if (x0 > w + 40 || x0 + len < -40) continue;
-      const y = Y(v.lane, v.kind === 'pod' ? v.side * 0.8 : v.side) + (v.off ?? 0) * tall;
+      // Both ends sit on the rails, so a car on a switch turns. Rows of pods beyond the side track are closer together.
+      const row = v.kind === 'pod' && v.side > 1 ? 1 + (v.side - 1) * 0.7 : v.side;
+      const end = (s: number) => Y(v.lane, g && v.via ? sideAt(g, v.via, s) : row) + (v.off ?? 0) * tall;
+      const [ya, yb] = [end(v.s), end(v.s - v.len)];
+      const y = (ya + yb) / 2;
+      const tilt = Math.atan((ya - yb) / (a - b));
+      const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
+      const mx = (a + b) / 2;
       if (v.kind === 'carrier') {
         ctx.fillStyle = th.soft;
         ctx.globalAlpha = 0.45;
@@ -158,6 +164,10 @@ export class Closeup {
         continue;
       }
       const high = v.kind === 'pod' ? Math.min(tall, 15) : tall * (v.tall ?? 1);
+      ctx.save();
+      ctx.translate(mx, y);
+      ctx.rotate(tilt);
+      ctx.translate(-mx, -y);
       ctx.fillStyle = th.surface;
       ctx.strokeStyle = colour;
       ctx.lineWidth = 1.5;
@@ -169,7 +179,7 @@ export class Closeup {
       ctx.fill();
       ctx.globalAlpha = v.kind === 'pod' && !v.car?.n ? 0.4 : 1;
       if (v.kind !== 'aisle') ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.restore();
       if (!v.car?.n) continue;
       const cap = v.car!.cap;
       const cols = Math.max(1, Math.ceil(Math.sqrt((cap * len) / high)));
@@ -185,7 +195,10 @@ export class Closeup {
           const left = Math.min(1, (r.walkUntil - t) / r.walkTime);
           x += left * len * r.walkDir * (v.lane === 0 ? 1 : -1);
         }
-        now.push({ r, x, y: y - high / 2 + 2 + (Math.floor(c / cols) + 0.5) * dy, size, box: v.kind === 'slip' ? `s${v.lane}` : v.id });
+        // Turn each person's place with the car.
+        const dxm = x - mx;
+        const dym = 2 - high / 2 + (Math.floor(c / cols) + 0.5) * dy;
+        now.push({ r, x: mx + dxm * cos - dym * sin, y: y + dxm * sin + dym * cos, size, box: v.kind === 'slip' ? `s${v.lane}` : v.id });
       });
     }
 

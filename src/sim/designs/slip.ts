@@ -2,6 +2,7 @@ import { DT, type Engine } from '../engine';
 import { trainDrag } from '../meter';
 import { mod, runPos, runTime } from '../motion';
 import { RIDER_KG } from '../params';
+import { RAMP, sideAt, type Siding } from '../siding';
 import { Car, type Link, type Notice, type Rider, type VehicleView } from '../types';
 import type { Design } from './design';
 import { coreSpeed, coreTrains } from './nonstop';
@@ -20,6 +21,7 @@ export class Slip implements Design {
   notices: Notice[] = [];
   fleet;
   tracks;
+  siding: Siding;
   frequency: number;
   private v: number;
   private C: number;
@@ -28,7 +30,7 @@ export class Slip implements Design {
   private beat: number;
   private headway: number;
   private waves: Wave[];
-  private waiting: { id: number; car: Car }[][][];
+  private waiting: { id: number; car: Car; last?: { w: Wave; m: number; t0: number } }[][][];
   private ids = 0;
   /** Cars where nobody is willing to swap places, this tick. */
   private refused = new Set<number>();
@@ -59,6 +61,11 @@ export class Slip implements Design {
     this.fleet = { cars: (n * C + e.S) * both, pods: 0, docks: 0, berths: 0, coreTrains: n * both };
     const siding = Math.min(spacing, (v * v) / a + 2 * len) / 1000;
     this.tracks = { main: (e.L / 1000) * both, side: siding * e.S * both, junctions: 2 * e.S * both };
+    // Off once the car has dropped clear of the train; back on just before the train catches up from behind.
+    const brake = (v * v) / 2 / a;
+    const start = Math.min(-5, 1.5 * v - brake);
+    const end = Math.max(len, brake - len);
+    this.siding = { start, end, ramp: Math.max(5, Math.min(RAMP, end, -start - len - 2)), brake };
     this.power = this.fleet.cars * e.phys.carKW;
     this.frequency = 3600 / this.headway;
   }
@@ -102,7 +109,7 @@ export class Slip implements Design {
           r.targetM = m + r.hops - C;
           e.depart(r);
         }
-        w.cars.unshift({ ...ready, m, t0, gate: 0 });
+        w.cars.unshift({ id: ready.id, car: ready.car, m, t0, gate: 0 });
         const kg = e.phys.carTare + ready.car.n * RIDER_KG;
         e.meter.hop(kg, trainDrag(C, this.len) / C, v, accel, C * spacing);
         e.meter.carKm += (C * spacing) / 1000;
@@ -120,7 +127,7 @@ export class Slip implements Design {
         w.cars.pop();
         last.car.budget = 0;
         for (const r of last.car.people()) r.targetM = NaN; // everyone gets out here
-        this.waiting[w.lane][mod(last.m + C, e.S)].push({ id: last.id, car: last.car });
+        this.waiting[w.lane][mod(last.m + C, e.S)].push({ id: last.id, car: last.car, last: { w, m: last.m, t0: last.t0 } });
       }
     }
     for (const lane of e.lanes) for (let k = 0; k < e.S; k++) this.platform(lane, k);
@@ -206,27 +213,31 @@ export class Slip implements Design {
   vehicles(t: number): VehicleView[] {
     const { e, v, C, len } = this;
     const { spacing, accel } = e.p.world;
-    const ramp = v / accel;
-    const drop = (C * spacing) / v;
     const out: VehicleView[] = [];
+    // Places from the front: launches of its train since its own, as a smooth count, until it is let go.
+    const glide = (w: Wave, m: number, t0: number) => ({
+      lane: w.lane, via: { from: m * spacing, to: (m + C) * spacing }, from: m * spacing, to: (m + C) * spacing, at: m * spacing + v * (t - t0) - (v * v) / 2 / accel,
+      ex: (Math.min(t, t0 + (C * spacing) / v) + w.n * this.headway) / this.beat - m,
+    });
     for (const w of this.waves) {
-      const lead = (t + w.n * this.headway) / this.beat; // launches so far, as a smooth count
       for (const c of w.cars) {
         const age = t - c.t0;
-        const joining = Math.min(1, Math.max(0, age / ramp));
-        const leaving = Math.min(1, Math.max(0, (age - drop) / ramp));
+        const via = { from: c.m * spacing, to: (c.m + C) * spacing };
+        const s = via.from + runPos(C * spacing, v, accel, age);
+        const g = glide(w, c.m, c.t0);
         out.push({
           id: `s${c.id}`, group: `${w.lane}.${w.n}`, kind: 'slip', lane: w.lane, len, car: c.car, moving: true,
-          s: c.m * spacing + runPos(C * spacing, v, accel, age),
-          side: Math.max(1 - Math.max(0, joining * 2 - 1), Math.min(1, leaving * 2)),
-          ex: (lead - c.m) * (1 - leaving),
+          s, via, side: sideAt(this.siding, via, s), ex: g.ex, glide: g,
         });
       }
     }
     this.waiting.forEach((stations, lane) =>
       stations.forEach((list, k) =>
-        list.forEach(({ id, car }, place) =>
-          out.push({ id: `s${id}`, kind: 'slip', lane, len, car, moving: false, s: k * spacing - place * (len + 2), side: 1, ex: place }),
+        list.forEach(({ id, car, last }, place) =>
+          out.push({
+            id: `s${id}`, kind: 'slip', lane, len, car, moving: false, s: k * spacing - place * (len + 2), side: 1, ex: place,
+            via: { from: k * spacing, to: k * spacing }, glide: last && glide(last.w, last.m, last.t0),
+          }),
         ),
       ),
     );

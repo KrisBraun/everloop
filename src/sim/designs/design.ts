@@ -1,3 +1,4 @@
+import type { Siding } from '../siding';
 import type { Link, Notice, VehicleView } from '../types';
 
 export interface Fleet { cars: number; pods: number; docks: number; berths: number; coreTrains: number; sleeves?: number }
@@ -12,6 +13,8 @@ export interface Design {
   notices: Notice[];
   fleet: Fleet;
   tracks: Tracks;
+  /** The side track at each station, for designs whose vehicles switch between it and the main track. */
+  siding?: Siding;
   frequency: number;
   links(): Link[];
   step(t: number): void;

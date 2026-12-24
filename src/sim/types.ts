@@ -84,6 +84,13 @@ export interface VehicleView {
   ex: number;
   car: Car | null;
   moving: boolean;
+  /** The stations it runs between, in metres along its lane, if it follows the side tracks there. */
+  via?: { from: number; to: number };
+  /**
+   * For the loop view, which stretches trains: `at` is where it would be had it never been standing still,
+   * and `ex` its place in the train. Stays set for a while after stopping, as a stretched train takes longer to pass.
+   */
+  glide?: { lane: number; via: { from: number; to: number }; from: number; to: number; at: number; ex: number };
   /** Width compared with an ordinary car, and how far off-centre it sits. Default 1 and 0. */
   tall?: number;
   off?: number;
