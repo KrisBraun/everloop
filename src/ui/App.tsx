@@ -7,12 +7,15 @@ import { FULL_BAR } from '../render/city';
 import { drawLoop } from '../render/loop';
 import { readTheme } from '../render/shared';
 import { FIELDS, type Scale } from '../sim/params';
+import { CHOSEN, withSetup } from '../sim/search';
 import { DESIGN_IDS, type DesignId, type Notice, type Traveller } from '../sim/types';
-import { change, clampPeople, defaults, fromHash, MAX_BURST, type Section, type Settings, toHash } from '../state';
+import { change, clampPeople, defaults, fromHash, MAX_BURST, release, type Section, setLimit, type Settings, spend, takeOver, toHash, usual } from '../state';
+import { Budget, Limit } from './Budget';
 import { Compare } from './Compare';
 import { Check, Choice, Slider, StationPick, valueOf } from './controls';
 import { clock, count, lineKm } from './format';
 import { useResults } from './results';
+import { useTuning } from './tuning';
 import { Versus } from './Versus';
 
 const SPEEDS: [number, string][] = [[1, '1×'], [5, '5×'], [15, '15×'], [60, '60×']];
@@ -30,22 +33,35 @@ export function App() {
   const live = useRef<Live>(null as unknown as Live);
   live.current ??= new Live();
 
-  const p = s[s.scale];
+  // `s` is what the person asked for; `settings` has each design's trains filled in.
+  const { settings, views, ready: decided } = useTuning(s);
+  const p = settings[s.scale];
+  const view = views[s.scale];
   const names = STATIONS.slice(0, p.world.stations);
   const { burst, travellers } = s.people[s.scale];
   const setBurst = (patch: Partial<typeof burst>) => setS((x) => ({ ...x, people: { ...x.people, [x.scale]: { ...x.people[x.scale], burst: { ...x.people[x.scale].burst, ...patch } } } }));
   const set = useCallback((section: Section, key: string, v: number | boolean | string) => setS((x) => change(x, section, key, v)), []);
-  const { results, stale } = useResults(s);
+  /** Changing something that is normally chosen for a design puts it on manual, starting from the trains it has. */
+  const tuneDesign = (id: DesignId, key: string, v: number) =>
+    setS((x) => change(CHOSEN[id].includes(key) ? takeOver(x, id, Object.fromEntries(CHOSEN[id].map((k) => [k, valueOf(p, id, k)]))) : x, id, key, v));
+  const { results, stale } = useResults(settings, views);
   // The other line may not have the station being watched.
   const camera: Camera = asked.kind === 'station' && asked.station >= names.length ? { kind: 'train' } : asked;
 
   // Restart the animation only when something it depends on changes.
   const simKey = JSON.stringify({ ...p, prices: null });
+  const running = useRef('');
+  const chosen = decided[s.scale];
   useEffect(() => {
-    const timer = setTimeout(() => live.current.restart(p), live.current.engines.size ? 200 : 0);
+    // Once for all six, when the last of them has its trains.
+    if (!chosen || running.current === simKey) return;
+    const timer = setTimeout(() => {
+      running.current = simKey;
+      live.current.restart(p);
+    }, live.current.engines.size ? 200 : 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [simKey]);
+  }, [simKey, chosen]);
 
   useEffect(() => {
     const timer = setTimeout(() => history.replaceState(null, '', toHash(s) || location.pathname + location.search), 300);
@@ -61,8 +77,8 @@ export function App() {
   const small = useRef<Partial<Record<DesignId, HTMLCanvasElement | null>>>({});
   const large = useRef<HTMLCanvasElement>(null);
   const strip = useRef<HTMLCanvasElement>(null);
-  const view = useRef({ picked, playing, speed, camera, span, names });
-  view.current = { picked, playing, speed, camera, span, names };
+  const watching = useRef({ picked, playing, speed, camera, span, names });
+  watching.current = { picked, playing, speed, camera, span, names };
   useEffect(() => {
     const closeup = new Closeup();
     let theme = readTheme();
@@ -77,7 +93,7 @@ export function App() {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const v = view.current;
+      const v = watching.current;
       const L = live.current;
       L.advance(v.playing ? dt * v.speed : 0);
       const what = `${v.picked}.${L.run}`;
@@ -105,6 +121,9 @@ export function App() {
       dark.removeEventListener('change', retheme);
     };
   }, []);
+
+  // That comparison sets its own train counts, starting from the standard number of seats.
+  const seats = withSetup(withSetup(p, 'slip', usual(p, 'slip')), 'sleeve', usual(p, 'sleeve'));
 
   const letOut = () => {
     live.current.burst(burst);
@@ -136,7 +155,9 @@ export function App() {
   const notices = (id: DesignId): Notice[] => live.current.engines.get(id)?.notices ?? [];
   const tell = (id: DesignId) => (id === 'slip' && p.slip.front ? { ...STORY.slip, ...FRONT } : STORY[id]);
   const story = tell(picked);
-  const ready = live.current.ready;
+  // Old loops may still be running on a line that has since changed.
+  const current = chosen && running.current === simKey;
+  const ready = current && live.current.ready;
   const flagged = new Map(notices(picked).map((n) => [n.field, n.kind]));
 
   return (
@@ -161,9 +182,12 @@ export function App() {
         <Choice label="Size of the line" value={s.scale} options={[['sketch', 'Small line'], ['city', 'City size']]} onChange={(scale) => setS((x) => ({ ...x, scale }))} />
       </div>
 
+      <Limit p={p} limit={s.tuning[s.scale].limit} onChange={(v) => setS((x) => setLimit(x, v))} />
+
       <p className="line-note" role="status">
         {p.world.stations} stations, {lineKm(p)} km round.{' '}
-        {!ready ? `Filling the line with passengers… ${Math.round(live.current.progress * 100)}%`
+        {!chosen ? `Choosing trains… ${DESIGN_IDS.filter((id) => view[id].settled).length} of ${DESIGN_IDS.length} designs ready.`
+          : !ready ? `Filling the line with passengers… ${Math.round((current ? live.current.progress : 0) * 100)}%`
           : s.scale === 'city' && <>{'Each mark is a train, filled to show how full it is; pod carriers get darker instead. Bars are people waiting on each platform: a full bar is '}{FULL_BAR}{', with anyone beyond that counted in the middle, and red means over five minutes.'}</>}
       </p>
 
@@ -172,7 +196,8 @@ export function App() {
           const st: PanelStats | null = live.current.stats(id);
           const tight = notices(id).find((n) => n.kind === 'tight');
           return (
-            <button type="button" key={id} className="panel" aria-pressed={picked === id} onClick={() => setPicked(id)} style={{ '--c': `var(--${id})` } as React.CSSProperties}>
+            <div key={id} className="panel" data-on={picked === id} style={{ '--c': `var(--${id})` } as React.CSSProperties}>
+            <button type="button" className="panel-pick" aria-pressed={picked === id} onClick={() => setPicked(id)}>
               <span className="panel-name"><i />{STORY[id].name}</span>
               <span className="panel-hook">{tell(id).hook}</span>
               <canvas ref={(el) => { small.current[id] = el; }} aria-hidden />
@@ -184,6 +209,9 @@ export function App() {
               {live.current.failed.has(id) && <span className="badge">⚠ Can't run with these settings</span>}
               {tight && <span className="badge tight">⚠ Next stop too close</span>}
             </button>
+            <Budget id={id} name={STORY[id].name} p={p} view={view[id]} hour={stale.has(`${s.scale}.${id}`) ? undefined : results[s.scale][id]?.hour}
+              onSpend={(v) => setS((x) => spend(x, id, v))} onRelease={() => setS((x) => release(x, id))} />
+            </div>
           );
         })}
       </section>
@@ -243,9 +271,11 @@ export function App() {
           <canvas ref={large} className="large" aria-label={`The whole ${story.name} loop`} role="img" />
           <div className="tune">
             <h3>Tune the {story.name.toLowerCase()}</h3>
+            {view[picked].manual ? <p>Trains set by hand. <button type="button" onClick={() => setS((x) => release(x, picked))}>Back to automatic</button></p>
+              : <p>{picked === 'pods' ? 'Carriers, berths and pods are' : 'The number of trains and cars is'} chosen for you. Move {picked === 'pods' ? 'one' : 'either'} to set {picked === 'pods' ? 'them' : 'both'} by hand.</p>}
             {picked === 'slip' && <Choice label="Where the new car joins" value={p.slip.front ? 1 : 0} options={[[0, 'Joins at the back'], [1, 'Joins at the front']]} onChange={(v) => set('slip', 'front', v === 1)} />}
             {FIELDS[picked].filter((f) => f.front === undefined || f.front === p.slip.front).map((f) => (
-              <Slider key={f.key} field={f} value={valueOf(p, picked, f.key)} scale={s.scale} flag={flagged.get(f.key)} onChange={(v) => set(picked, f.key, v)} />
+              <Slider key={f.key} field={f} value={valueOf(p, picked, f.key)} scale={s.scale} flag={flagged.get(f.key)} onChange={(v) => tuneDesign(picked, f.key, v)} />
             ))}
             {picked === 'pods' && <Check checked={p.pods.sharing} onChange={(v) => set('pods', 'sharing', v)}>Strangers going to the same station share a pod</Check>}
           </div>
@@ -261,9 +291,9 @@ export function App() {
         </div>
       </section>
 
-      <Compare s={s} results={results} stale={stale} onBurst={(burstOn) => setS((x) => ({ ...x, burstOn }))} names={names} basis={BASIS} />
+      <Compare s={settings} results={results} stale={stale} onBurst={(burstOn) => setS((x) => ({ ...x, burstOn }))} names={names} basis={BASIS} />
 
-      <Versus p={p} idle={!stale.size && DESIGN_IDS.every((id) => results[s.scale][id]?.sweeping === false)} />
+      <Versus p={seats} idle={!stale.size && DESIGN_IDS.every((id) => view[id].complete) && DESIGN_IDS.every((id) => results[s.scale][id]?.sweeping === false)} />
 
       <section className="world">
         <h2>The line and its riders</h2>

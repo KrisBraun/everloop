@@ -1,6 +1,7 @@
 import { FIELDS, defaultParams, sanitize, type Params, type Scale } from './sim/params';
+import { CHOSEN, type Setup } from './sim/search';
 import type { Burst } from './sim/standardHour';
-import type { DesignId, Traveller } from './sim/types';
+import { DESIGN_IDS, type DesignId, type Traveller } from './sim/types';
 
 export interface Settings {
   scale: Scale;
@@ -10,7 +11,19 @@ export interface Settings {
   people: Record<Scale, People>;
   /** Whether the comparison charts include the stadium crowd. */
   burstOn: boolean;
+  tuning: Record<Scale, Tuning>;
 }
+/** How each design gets its trains. The numbers chosen for it aren't kept here, only what a person asked for. */
+export interface Tuning {
+  /** Longest acceptable P90 in minutes. Null follows the line. */
+  limit: number | null;
+  /** Percent spent above or below the starting point. */
+  extra: Partial<Record<DesignId, number>>;
+  /** Designs whose trains are set by hand. */
+  manual: DesignId[];
+}
+export const LIMITS = { min: 2, max: 120 };
+const untuned = (): Tuning => ({ limit: null, extra: {}, manual: [] });
 export interface People { burst: Burst; travellers: Traveller[] }
 
 const SHAPES: Traveller['shape'][] = ['star', 'diamond', 'triangle', 'square'];
@@ -26,6 +39,7 @@ export const defaults = (): Settings => ({
   city: defaultParams('city'),
   people: { sketch: cast(300, [[0, 4], [10, 3], [7, 8]]), city: cast(1000, [[0, 16], [34, 6], [7, 8]]) },
   burstOn: false,
+  tuning: { sketch: untuned(), city: untuned() },
 });
 
 /** The two sizes are different lines with different vehicles. What people are like, and how a design works, is shared. */
@@ -46,6 +60,31 @@ export function change(s: Settings, section: Section, key: string, value: number
   if (both || s.scale === 'city') out.city = set(s.city);
   return section === 'world' && key === 'stations' ? repair(out) : out;
 }
+
+const tune = (s: Settings, patch: (t: Tuning) => Partial<Tuning>): Settings => ({ ...s, tuning: { ...s.tuning, [s.scale]: { ...s.tuning[s.scale], ...patch(s.tuning[s.scale]) } } });
+/** These three act on the size being shown. */
+export const setLimit = (s: Settings, limit: number | null) => tune(s, () => ({ limit }));
+export const spend = (s: Settings, id: DesignId, percent: number) =>
+  tune(s, (t) => {
+    const { [id]: _, ...extra } = t.extra;
+    return { extra: percent ? { ...extra, [id]: percent } : extra };
+  });
+/** Hands a design's trains over to the person, starting from the ones it has now. */
+export function takeOver(s: Settings, id: DesignId, setup: Setup): Settings {
+  if (s.tuning[s.scale].manual.includes(id)) return s;
+  const p = s[s.scale];
+  return tune({ ...s, [s.scale]: sanitize({ ...p, [id]: { ...p[id], ...setup } }) }, (t) => ({ manual: DESIGN_IDS.filter((d) => d === id || t.manual.includes(d)) }));
+}
+/** Goes back to choosing them automatically, and forgets the numbers set by hand. */
+export function release(s: Settings, id: DesignId): Settings {
+  const p = s[s.scale];
+  return tune({ ...s, [s.scale]: { ...p, [id]: { ...p[id], ...usual(p, id) } } }, (t) => ({ manual: t.manual.filter((d) => d !== id) }));
+}
+/** The numbers a design has before anything is chosen for it. */
+export const usual = (p: Params, id: DesignId): Setup => {
+  const base = defaultParams(p.scale)[id] as unknown as Setup;
+  return Object.fromEntries(CHOSEN[id].map((k) => [k, base[k]]));
+};
 
 /** Keeps stations, crowd size and names within bounds. */
 export function repair(s: Settings): Settings {
@@ -73,8 +112,11 @@ function diff(p: Params): Diff {
   return out;
 }
 
-/** Version 1 links had one short line for both sizes, and one set of people. */
-const VERSION = 2;
+/**
+ * Version 1 links had one short line for both sizes, and one set of people. Before version 3 nothing was chosen
+ * automatically, so any train numbers in a link were set by hand.
+ */
+const VERSION = 3;
 
 /** Keeps what an old link says about city vehicles, but not settings that only made sense on the short line. */
 function modernise(city: any) {
@@ -99,6 +141,11 @@ export function toHash(s: Settings): string {
     const crowd = JSON.stringify(burst) !== JSON.stringify(d.people[k].burst);
     if (who || crowd) (out.people ??= {} as any)[k] = { ...(crowd && { burst }), ...(who && { who: travellers.map((t) => [t.name, t.origin, t.dest]) }) };
   }
+  for (const k of ['sketch', 'city'] as const) {
+    const { limit, extra, manual } = s.tuning[k];
+    const t = { ...(limit !== null && { limit }), ...(Object.keys(extra).length && { extra }), ...(manual.length && { manual }) };
+    if (Object.keys(t).length) (out.tuning ??= {})[k] = t;
+  }
   return Object.keys(out).length ? '#' + encodeURIComponent(JSON.stringify({ v: VERSION, ...out })) : '';
 }
 
@@ -112,8 +159,19 @@ export function fromHash(hash: string): Settings {
   }
   if (!raw || typeof raw !== 'object') return d;
   const sketch = sanitize({ ...raw.sketch, scale: 'sketch' });
-  const old = raw.v !== VERSION;
-  const city = sanitize({ ...(old ? modernise(raw.city) : raw.city), scale: 'city' });
+  const old = raw.v !== 2 && raw.v !== VERSION;
+  const given = { sketch: raw.sketch, city: old ? modernise(raw.city) : raw.city };
+  const city = sanitize({ ...given.city, scale: 'city' });
+  const tuning = (k: Scale): Tuning => {
+    if (raw.v !== VERSION) return { ...untuned(), manual: DESIGN_IDS.filter((id) => CHOSEN[id].some((key) => typeof given[k]?.[id]?.[key] === 'number')) };
+    const t = raw.tuning?.[k] ?? {};
+    const extra = DESIGN_IDS.map((id) => [id, t.extra?.[id]]).filter(([, v]) => Number.isFinite(v) && v !== 0).map(([id, v]) => [id, Math.min(1000, Math.max(-100, v))]);
+    return {
+      limit: Number.isFinite(t.limit) ? Math.min(LIMITS.max, Math.max(LIMITS.min, Math.round(t.limit))) : null,
+      extra: Object.fromEntries(extra),
+      manual: Array.isArray(t.manual) ? DESIGN_IDS.filter((id) => t.manual.includes(id)) : [],
+    };
+  };
   const people = (k: Scale): People => {
     const given = (old ? raw : raw.people?.[k]) ?? {};
     const who = Array.isArray(given.who) ? given.who.filter(Array.isArray).map(([name, origin, dest]: any[]) => ({ name, origin, dest })) : null;
@@ -127,5 +185,6 @@ export function fromHash(hash: string): Settings {
     scale: raw.scale === 'city' ? 'city' : 'sketch',
     people: { sketch: people('sketch'), city: people('city') },
     burstOn: raw.burstOn === true,
+    tuning: { sketch: tuning('sketch'), city: tuning('city') },
   });
 }

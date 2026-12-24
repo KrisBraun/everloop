@@ -45,7 +45,7 @@ describe('costs', () => {
     expect(c.perKm).toBeGreaterThan(150);
     expect(c.perKm).toBeLessThan(350);
     const traction = (h.kWhParts.starting + h.kWhParts.rolling) / h.carKm;
-    // Low, as trains reach only 54 km/h; lights and air conditioning are counted separately.
+    // Lights and air conditioning are counted separately.
     expect(traction).toBeGreaterThan(1.2);
     expect(traction).toBeLessThan(5);
   });
