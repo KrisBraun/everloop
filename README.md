@@ -84,3 +84,7 @@ speed, timetables, and how crowding slows people down inside trains.
 - `src/content` story notes and station names, meant to be edited.
 - `docs/superpowers` the design and the plan. Later ideas, such as a one-way loop with a moving sidewalk
   running the other way, are at the end of the design.
+
+## License
+
+[MIT](LICENSE)
