@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { change, defaults, fromHash, toHash } from '../src/state';
+import { change, defaults, fromHash, release, setLimit, spend, takeOver, toHash } from '../src/state';
 
 describe('share links', () => {
   it('round-trips a changed scenario', () => {
@@ -48,5 +48,31 @@ describe('share links', () => {
     const s = change(defaults(), 'world', 'stations', 6);
     expect(Math.max(...s.people.sketch.travellers.flatMap((t) => [t.origin, t.dest]), s.people.sketch.burst.station)).toBeLessThan(6);
     expect(s.people.city).toEqual(defaults().people.city);
+  });
+});
+
+const link = (x: unknown) => fromHash('#' + encodeURIComponent(JSON.stringify(x)));
+describe('budgets and trains set by hand', () => {
+  it('round-trips them, separately for each size', () => {
+    let s = spend(setLimit(defaults(), 8), 'slip', 12.5);
+    s = takeOver({ ...s, scale: 'city' }, 'subway', { trains: 31, cars: 5 });
+    s = change(s, 'subway', 'cars', 6);
+    expect(s.city.subway).toMatchObject({ trains: 31, cars: 6 });
+    expect(s.tuning).toEqual({ sketch: { limit: 8, extra: { slip: 12.5 }, manual: [] }, city: { limit: null, extra: {}, manual: ['subway'] } });
+    expect(fromHash(toHash(s))).toEqual(s);
+  });
+  it('leaves nothing behind when undone', () => {
+    let s = takeOver(defaults(), 'pods', { carriers: 20, berths: 30, fleet: 900 });
+    s = release(spend(spend(s, 'slip', 9), 'slip', 0), 'pods');
+    expect(toHash(s)).toBe('');
+  });
+  it('opens older links that set train numbers with those designs on manual', () => {
+    const s = link({ v: 2, scale: 'city', city: { subway: { trains: 40 }, slip: { speed: 20 }, pods: { fleet: 9000 } } });
+    expect(s.tuning).toEqual({ sketch: defaults().tuning.sketch, city: { limit: null, extra: {}, manual: ['subway', 'pods'] } });
+    expect(s.city.subway.trains).toBe(40);
+  });
+  it('ignores nonsense', () => {
+    const s = link({ v: 3, tuning: { sketch: { limit: 'x', extra: { slip: 'lots', bus: 4, pods: 1e9 }, manual: ['bus', 7] }, city: 5 } });
+    expect(s.tuning).toEqual({ sketch: { limit: null, extra: { pods: 1000 }, manual: [] }, city: { limit: null, extra: {}, manual: [] } });
   });
 });

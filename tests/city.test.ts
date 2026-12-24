@@ -11,14 +11,14 @@ const p = defaultParams('city');
 const hours = Object.fromEntries(DESIGN_IDS.map((id) => [id, standardHour(id, p)]));
 
 describe('the city line', () => {
-  it('runs like a real big-city loop: about 80 minutes round, at about 33 km/h', () => {
+  it('runs like a real big-city loop: about 68 minutes round, at about 39 km/h', () => {
     const { lap } = (new Engine('subway', p) as any).design;
-    expect(lap / 60).toBeGreaterThan(78);
-    expect(lap / 60).toBeLessThan(82);
-    expect(((p.world.stations * p.world.spacing) / lap) * 3.6).toBeCloseTo(33, 0);
+    expect(lap / 60).toBeGreaterThan(66);
+    expect(lap / 60).toBeLessThan(70);
+    expect(((p.world.stations * p.world.spacing) / lap) * 3.6).toBeCloseTo(39, 0);
   });
   it('has long subway trips, which never stopping shortens by over ten minutes', () => {
-    expect(hours.subway.trip.p90).toBeGreaterThan(35 * 60);
+    expect(hours.subway.trip.p90).toBeGreaterThan(30 * 60);
     for (const id of ['collector', 'slip', 'sleeve', 'pods'] as const) expect(hours.subway.trip.p90 - hours[id].trip.p90).toBeGreaterThan(600);
   });
   it.each(DESIGN_IDS)('%s copes by default, with nothing to warn about', (id) => {

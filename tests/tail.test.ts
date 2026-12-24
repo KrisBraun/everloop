@@ -16,12 +16,12 @@ const design = (id: 'slip' | 'sleeve', p: Params) => (new Engine(id, p) as any).
 
 describe('joining at the back', () => {
   it('matches the hand calculation for how long the way through is open', () => {
-    // 1,100 m less two 125 m ramps and the gap, at 15 m/s, less closing up and 2 s for the doors.
+    // 1,100 m less two ramps (180 m at 18 m/s, 269 m at 22) and the gap, at that speed, less closing up and 2 s for the doors.
     // Slip: 10 m gap closed at 2 m/s takes 7.2 s. City sleeve: 30 m at 3 m/s takes 13.3 s.
     const p = defaultParams('city');
-    expect(design('slip', p).open).toBeCloseTo((1100 - 250 - 10) / 15 - 7.22 - 2, 1);
-    expect(design('sleeve', p).open).toBeCloseTo((1100 - 250 - 30) / 15 - 13.33 - 2, 1);
-    expect(design('slip', p).passes).toBe(93);
+    expect(design('slip', p).open).toBeCloseTo((1100 - 360 - 10) / 18 - 7.22 - 2, 1);
+    expect(design('sleeve', p).open).toBeCloseTo((1100 - 537.8 - 30) / 22 - 13.33 - 2, 1);
+    expect(design('slip', p).passes).toBe(62);
   });
   it.each(['slip', 'sleeve'] as const)('%s: people going one stop never leave the car they boarded', (id) => {
     const e = new Engine(id, defaultParams());
@@ -84,7 +84,7 @@ describe('more trains, or a sleeve?', () => {
   });
   it('tries more trains on a longer line, and the same as ever on the small one', () => {
     expect(trainCounts('slip', defaultParams())).toEqual([2, 3, 4, 5, 6, 8, 10, 12]);
-    expect(trainCounts('sleeve', defaultParams('city'))).toEqual([10, 15, 20, 24, 29, 39, 49, 59]);
+    expect(trainCounts('sleeve', defaultParams('city'))).toEqual([7, 10, 13, 17, 20, 27, 33, 40]);
   });
   it('leaves out train counts that do not fit', () => {
     expect(option('slip', defaultParams(), 16)).toBeNull();

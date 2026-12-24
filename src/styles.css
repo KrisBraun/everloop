@@ -78,14 +78,25 @@ header p { color: var(--soft); }
 
 .line-note { color: var(--soft); font-size: 14px; margin: 0 0 8px; min-height: 21px; }
 .panels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
-.panel { position: relative; display: flex; flex-direction: column; text-align: left; font-weight: 400; padding: 12px 12px 10px; border: 1px solid var(--hair); border-radius: 8px; line-height: 1.4; }
-.panel[aria-pressed='true'] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.panel { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; line-height: 1.4; }
+.panel-pick { display: flex; flex-direction: column; text-align: left; font-weight: 400; line-height: inherit; padding: 12px 12px 10px; border: 0; border-radius: 8px 8px 0 0; background: none; }
+.panel[data-on='true'] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
 .panel-name { font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
 .panel-name i, .stage h2 i { width: 11px; height: 11px; border-radius: 50%; border: 3.5px solid var(--c); flex: none; }
 .panel-hook { font-size: 13px; color: var(--soft); min-height: 55px; }
 .panel canvas { aspect-ratio: 1; }
 .panel-stats { display: flex; justify-content: space-between; gap: 4px; font-size: 11.5px; white-space: nowrap; color: var(--soft); }
 .panel-stats b { display: block; font-size: 17px; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
+.budget { display: grid; gap: 3px; margin: 0 12px; padding: 9px 0 12px; border-top: 1px solid var(--hair); font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.budget.working { opacity: 0.55; }
+.budget-cost b { font-size: 17px; color: var(--ink); }
+.spend { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; color: var(--ink); font-weight: 600; text-align: center; }
+.spend button { min-height: 30px; width: 34px; padding: 0; font-size: 17px; line-height: 1; flex: none; }
+.release { font-size: 13px; min-height: 30px; margin-top: 4px; }
+.budget-note { color: var(--ink); min-height: 2.8em; }
+.budget .missed { color: var(--alert); }
+.goal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 10px; font-size: 14px; color: var(--soft); }
+.goal .slider { flex: 0 1 420px; color: var(--ink); }
 .badge { position: absolute; top: 90px; left: 12px; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--warn-bg); color: var(--ink); }
 
 .events { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 10px 32px; align-items: start; padding: 18px 0 20px; }
@@ -112,6 +123,7 @@ header p { color: var(--soft); }
 .stage-body { display: grid; grid-template-columns: minmax(300px, 1.1fr) minmax(240px, 0.8fr) minmax(280px, 1fr); gap: 32px; margin-top: 18px; align-items: start; }
 .large { aspect-ratio: 1; }
 .tune { display: grid; gap: 14px; }
+.tune > p { font-size: 14px; color: var(--soft); }
 .tune .choice { justify-self: start; }
 .notes dl { margin-top: 10px; }
 .notes dt { font-size: 13px; font-weight: 600; color: var(--soft); }

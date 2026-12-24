@@ -87,29 +87,32 @@ export function defaultParams(scale: Scale = 'sketch'): Params {
   const city = scale === 'city';
   const cap = city ? 150 : 40;
   const cars = city ? 4 : 2;
-  const speed = city ? 15 : 20;
+  // Each design's best speed at city size, weighing yearly cost against riders' time, if it still copes with
+  // trips mostly downtown. Faster than this, the slip train's opening is too short for that crowd, the collector
+  // needs a second side track, the sleeve can't dock in time and the pods' side tracks run into each other.
+  const speed = city ? { subway: 25, skip: 25, collector: 22, slip: 18, sleeve: 22, pods: 26 } : { subway: 20, skip: 20, collector: 20, slip: 20, sleeve: 20, pods: 20 };
   const dwell = city ? 30 : 25;
   return {
     scale,
     seed: 7,
-    // City size is a loop like Beijing's Line 10: longer, a little slower, with longer stops.
+    // City size is a loop like Beijing's Line 10: longer, with gentler acceleration and longer stops.
     world: { stations: city ? 40 : 12, spacing: city ? 1100 : 1000, accel: city ? 0.9 : 1.1, twoWay: true },
     crowd: {
       perHour: city ? 40000 : 6000,
       shape: 'even', rushShare: 50, downtownA: 3, downtownB: 4,
       group2: 20, group3: 6, group4: 4,
     },
-    subway: { speed, trains: city ? 27 : 6, cars, carCap: cap, dwell },
-    skip: { speed, trains: city ? 27 : 6, cars, carCap: cap, dwell, skipOneIn: 3 },
-    collector: { speed, trains: city ? 15 : 3, cars, carCap: cap, collectorCap: cap, dockFlow: city ? 10 : 3, minDock: 25 },
+    subway: { speed: speed.subway, trains: city ? 23 : 6, cars, carCap: cap, dwell },
+    skip: { speed: speed.skip, trains: city ? 21 : 6, cars, carCap: cap, dwell, skipOneIn: 3 },
+    collector: { speed: speed.collector, trains: city ? 11 : 3, cars, carCap: cap, collectorCap: cap, dockFlow: city ? 10 : 3, minDock: 25 },
     slip: {
-      speed, trains: city ? 15 : 3, cars: city ? 4 : 2, carCap: cap, tailCap: city ? 200 : 50, gangway: 2, dock: 2,
+      speed: speed.slip, trains: city ? 14 : 3, cars: city ? 4 : 2, carCap: cap, tailCap: city ? 200 : 50, gangway: 2, dock: 2,
       front: false, frontCars: city ? 3 : 4, walk: 1.3, spare: 10,
     },
-    sleeve: { speed, trains: city ? 15 : 3, cars: city ? 4 : 2, carCap: cap, carWidth: city ? 2 : 1.5, aisle: city ? 1.2 : 0.8, doors: city ? 7 : 2.5, dock: 3 },
+    sleeve: { speed: speed.sleeve, trains: city ? 11 : 3, cars: city ? 4 : 2, carCap: cap, carWidth: city ? 2 : 1.5, aisle: city ? 1.2 : 0.8, doors: city ? 7 : 2.5, dock: 3 },
     pods: {
-      speed, carriers: city ? 166 : 12, docks: city ? 40 : 16,
-      berths: city ? 80 : 12, fleet: city ? 15000 : 540, share4: 25, load: 20, sharing: false,
+      speed: speed.pods, carriers: city ? 96 : 12, docks: city ? 40 : 16,
+      berths: city ? 80 : 12, fleet: city ? 8660 : 540, share4: 25, load: 20, sharing: false,
     },
     prices: city
       ? { mainTrack: 55, sideTrack: 45, station: 120, junction: 8, car: 3, wider: 12, innerRails: 3, sleeve: 4.5, pod: 0.12, dock: 0.06, berth: 0.8, podTrack: 0.7,
