@@ -26,7 +26,8 @@ export function useResults(s: Settings): { results: Results; stale: Set<string> 
           const slot = `${scale}.${id}`;
           // The stadium crowd belongs to the size being watched; the other size only supplies costs.
           const active = scale === s.scale;
-          const burst = active && s.burstOn && s.burst.people > 0 ? s.burst : null;
+          const { burst: crowd } = s.people[scale];
+          const burst = active && s.burstOn && crowd.people > 0 ? crowd : null;
           const key = keyOf(id, p, burst) + active;
           const old = jobs.current.get(slot);
           if (old?.key === key) continue;

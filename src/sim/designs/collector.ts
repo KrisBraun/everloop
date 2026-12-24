@@ -174,8 +174,8 @@ export class Collector implements Design {
     col.budget = Math.min(col.budget + flow, 8);
     if (col.budget < 1) return;
     const out: { r: Rider; car: Car }[] = [];
-    for (const car of cars) for (const r of car.people()) if (r.alightK === k) out.push({ r, car });
-    const inn = col.people().filter((r) => r.alightK !== k);
+    for (const car of cars) for (const r of car.seats) if (r?.alightK === k) out.push({ r, car });
+    const inn = col.seats.filter((r): r is Rider => r !== null && r.alightK !== k);
     while (col.budget >= 1 && (out.length || inn.length)) {
       const a = out[0];
       const b = inn[0];

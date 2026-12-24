@@ -1,11 +1,11 @@
 import { STORY } from '../content/story';
 import { costs } from '../sim/costs';
-import type { Scale } from '../sim/params';
+import type { Params, Scale } from '../sim/params';
 import { DESIGN_IDS, type DesignId } from '../sim/types';
 import type { Settings } from '../state';
 import { Bars, ByDistance, type CostMap, CrowdCurve, TripRanges } from './charts';
 import { Check } from './controls';
-import { clock, count, fare, money, share, watts } from './format';
+import { clock, count, fare, lineKm, money, share, watts } from './format';
 import type { Results } from './results';
 
 const SIZE: Record<Scale, string> = { city: 'City size', sketch: 'Small line' };
@@ -16,8 +16,9 @@ export function Compare({ s, results, stale, onBurst, names, basis }: { s: Setti
   const cost = Object.fromEntries(
     (['city', 'sketch'] as const).map((scale) => [scale, Object.fromEntries(DESIGN_IDS.filter((id) => results[scale][id]).map((id) => [id, costs(id, s[scale], results[scale][id]!.hour)]))]),
   ) as Record<Scale, CostMap>;
-  const crowd = s.burstOn && s.burst.people > 0;
-  const hour = crowd ? `A standard hour with ${count(s.burst.people)} extra people let out at ${names[s.burst.station]}.` : 'A standard hour, following everyone who sets out in it.';
+  const { burst } = s.people[s.scale];
+  const crowd = s.burstOn && burst.people > 0;
+  const hour = crowd ? `A standard hour with ${count(burst.people)} extra people let out at ${names[burst.station]}.` : 'A standard hour, following everyone who sets out in it.';
 
   return (
     <section className="compare">
@@ -38,7 +39,7 @@ export function Compare({ s, results, stale, onBurst, names, basis }: { s: Setti
           })} />
       </div>
       {(['city', 'sketch'] as const).map((scale) => (
-        <CostRow key={scale} scale={scale} data={cost[scale]} busy={[...stale].some((k) => k.startsWith(scale))} riders={s[scale].crowd.perHour} />
+        <CostRow key={scale} scale={scale} data={cost[scale]} busy={[...stale].some((k) => k.startsWith(scale))} p={s[scale]} />
       ))}
       <Table now={now} cost={cost} scale={s.scale} />
     </section>
@@ -69,11 +70,11 @@ function Headline({ now, riders }: { now: Results['sketch']; riders: number }) {
   );
 }
 
-function CostRow({ scale, data, busy, riders }: { scale: Scale; data: CostMap; busy: boolean; riders: number }) {
+function CostRow({ scale, data, busy, p }: { scale: Scale; data: CostMap; busy: boolean; p: Params }) {
   const ids = DESIGN_IDS.filter((id) => data[id]);
   return (
     <>
-      <h3 className="size">{SIZE[scale]} <span>{count(riders)} riders an hour</span></h3>
+      <h3 className="size">{SIZE[scale]} <span>{p.world.stations} stations, {lineKm(p)} km round, {count(p.crowd.perHour)} riders an hour</span></h3>
       <div className="charts three">
         <Bars title="Cost to build" busy={busy} partLabel="side track and junctions" rows={ids.map((id) => {
           const { capital: c, perKm } = data[id]!;

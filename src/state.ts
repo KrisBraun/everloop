@@ -6,37 +6,40 @@ export interface Settings {
   scale: Scale;
   sketch: Params;
   city: Params;
-  burst: Burst;
+  /** The stadium and the travellers name stations, so each line has its own. */
+  people: Record<Scale, People>;
   /** Whether the comparison charts include the stadium crowd. */
   burstOn: boolean;
-  travellers: Traveller[];
 }
+export interface People { burst: Burst; travellers: Traveller[] }
 
 const SHAPES: Traveller['shape'][] = ['star', 'diamond', 'triangle', 'square'];
+
+const cast = (people: number, trips: [number, number][]): People => ({
+  burst: { station: 6, people },
+  travellers: trips.map(([origin, dest], i) => ({ key: 'abc'[i], name: ['Mara', 'Ives', 'Teo'][i], shape: SHAPES[i], origin, dest })),
+});
 
 export const defaults = (): Settings => ({
   scale: 'sketch',
   sketch: defaultParams('sketch'),
   city: defaultParams('city'),
-  burst: { station: 6, people: 300 },
+  people: { sketch: cast(300, [[0, 4], [10, 3], [7, 8]]), city: cast(1000, [[0, 16], [34, 6], [7, 8]]) },
   burstOn: false,
-  travellers: [
-    { key: 'a', name: 'Mara', shape: 'star', origin: 0, dest: 4 },
-    { key: 'b', name: 'Ives', shape: 'diamond', origin: 10, dest: 3 },
-    { key: 'c', name: 'Teo', shape: 'triangle', origin: 7, dest: 8 },
-  ],
 });
 
-/** Vehicle and crowd sizes differ by scale. Everything else describes the same line, so it is shared. */
+/** The two sizes are different lines with different vehicles. What people are like, and how a design works, is shared. */
 const SIZED = new Set([
-  'crowd.perHour', 'subway.cars', 'subway.carCap', 'skip.cars', 'skip.carCap', 'collector.cars', 'collector.carCap', 'collector.collectorCap',
-  'collector.dockFlow', 'slip.trains', 'slip.cars', 'slip.frontCars', 'slip.carCap', 'slip.tailCap',
-  'sleeve.trains', 'sleeve.cars', 'sleeve.carCap', 'sleeve.carWidth', 'sleeve.aisle', 'sleeve.doors', 'pods.carriers', 'pods.docks', 'pods.berths', 'pods.fleet',
+  'crowd.perHour', 'crowd.downtownA', 'crowd.downtownB', 'world.stations', 'world.spacing', 'world.accel', 'subway.cars', 'subway.carCap', 'skip.cars', 'skip.carCap', 'collector.cars', 'collector.carCap', 'collector.collectorCap',
+  'collector.dockFlow', 'slip.cars', 'slip.frontCars', 'slip.carCap', 'slip.tailCap',
+  'sleeve.cars', 'sleeve.carCap', 'sleeve.carWidth', 'sleeve.aisle', 'sleeve.doors', 'pods.carriers', 'pods.docks', 'pods.berths', 'pods.fleet',
 ]);
+/** Settings with these names belong to the line, in every design. */
+const LINE = new Set(['speed', 'dwell', 'trains']);
 export type Section = 'world' | 'crowd' | 'prices' | DesignId;
 
 export function change(s: Settings, section: Section, key: string, value: number | boolean | string): Settings {
-  const both = section !== 'prices' && !SIZED.has(`${section}.${key}`);
+  const both = section !== 'prices' && !LINE.has(key) && !SIZED.has(`${section}.${key}`);
   const set = (p: Params) => sanitize({ ...p, [section]: { ...(p[section] as object), [key]: value } });
   const out = { ...s };
   if (both || s.scale === 'sketch') out.sketch = set(s.sketch);
@@ -46,10 +49,12 @@ export function change(s: Settings, section: Section, key: string, value: number
 
 /** Keeps stations, crowd size and names within bounds. */
 export function repair(s: Settings): Settings {
-  const last = s.sketch.world.stations - 1;
+  return { ...s, people: { sketch: settle(s.people.sketch, s.sketch), city: settle(s.people.city, s.city) } };
+}
+function settle(s: People, p: Params): People {
+  const last = p.world.stations - 1;
   const st = (x: unknown, or: number) => (Number.isInteger(x) && (x as number) >= 0 ? Math.min(x as number, last) : Math.min(or, last));
   return {
-    ...s,
     burst: { station: st(s.burst.station, 0), people: clampPeople(s.burst.people) },
     travellers: s.travellers.slice(0, SHAPES.length).map((t, i) => ({
       key: 'abcd'[i], shape: SHAPES[i], name: String(t.name ?? '').slice(0, 16), origin: st(t.origin, 0), dest: st(t.dest, 1),
@@ -68,16 +73,33 @@ function diff(p: Params): Diff {
   return out;
 }
 
+/** Version 1 links had one short line for both sizes, and one set of people. */
+const VERSION = 2;
+
+/** Keeps what an old link says about city vehicles, but not settings that only made sense on the short line. */
+function modernise(city: any) {
+  const out: any = {};
+  for (const [section, given] of Object.entries(city && typeof city === 'object' ? city : {}))
+    if (section !== 'world' && given && typeof given === 'object')
+      out[section] = Object.fromEntries(Object.entries(given).filter(([k]) => !LINE.has(k) && k !== 'carriers' && k !== 'fleet'));
+  if (typeof city?.world?.twoWay === 'boolean') out.world = { twoWay: city.world.twoWay };
+  return out;
+}
+
 /** Packs only what differs from the defaults, to keep links short. */
 export function toHash(s: Settings): string {
   const d = defaults();
-  const out: Record<string, unknown> = {};
+  const out: Record<string, any> = {};
   if (s.scale !== 'sketch') out.scale = s.scale;
   for (const k of ['sketch', 'city'] as const) if (Object.keys(diff(s[k])).length) out[k] = diff(s[k]);
-  if (JSON.stringify(s.burst) !== JSON.stringify(d.burst)) out.burst = s.burst;
   if (s.burstOn) out.burstOn = true;
-  if (JSON.stringify(s.travellers) !== JSON.stringify(d.travellers)) out.who = s.travellers.map((t) => [t.name, t.origin, t.dest]);
-  return Object.keys(out).length ? '#' + encodeURIComponent(JSON.stringify(out)) : '';
+  for (const k of ['sketch', 'city'] as const) {
+    const { burst, travellers } = s.people[k];
+    const who = JSON.stringify(travellers) !== JSON.stringify(d.people[k].travellers);
+    const crowd = JSON.stringify(burst) !== JSON.stringify(d.people[k].burst);
+    if (who || crowd) (out.people ??= {} as any)[k] = { ...(crowd && { burst }), ...(who && { who: travellers.map((t) => [t.name, t.origin, t.dest]) }) };
+  }
+  return Object.keys(out).length ? '#' + encodeURIComponent(JSON.stringify({ v: VERSION, ...out })) : '';
 }
 
 export function fromHash(hash: string): Settings {
@@ -90,14 +112,20 @@ export function fromHash(hash: string): Settings {
   }
   if (!raw || typeof raw !== 'object') return d;
   const sketch = sanitize({ ...raw.sketch, scale: 'sketch' });
-  const city = sanitize({ ...raw.city, scale: 'city' });
-  city.world = { ...sketch.world }; // one line, two sizes
-  const who = Array.isArray(raw.who) ? raw.who.filter(Array.isArray).map(([name, origin, dest]: any[]) => ({ name, origin, dest })) : null;
+  const old = raw.v !== VERSION;
+  const city = sanitize({ ...(old ? modernise(raw.city) : raw.city), scale: 'city' });
+  const people = (k: Scale): People => {
+    const given = (old ? raw : raw.people?.[k]) ?? {};
+    const who = Array.isArray(given.who) ? given.who.filter(Array.isArray).map(([name, origin, dest]: any[]) => ({ name, origin, dest })) : null;
+    return {
+      burst: given.burst && typeof given.burst === 'object' ? { station: given.burst.station, people: given.burst.people } : d.people[k].burst,
+      travellers: who?.length ? (who as Traveller[]) : d.people[k].travellers,
+    };
+  };
   return repair({
-    ...d, sketch, city: sanitize(city),
+    ...d, sketch, city,
     scale: raw.scale === 'city' ? 'city' : 'sketch',
-    burst: raw.burst && typeof raw.burst === 'object' ? { station: raw.burst.station, people: raw.burst.people } : d.burst,
+    people: { sketch: people('sketch'), city: people('city') },
     burstOn: raw.burstOn === true,
-    travellers: who?.length ? (who as Traveller[]) : d.travellers,
   });
 }

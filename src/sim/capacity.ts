@@ -23,8 +23,11 @@ export function tryLoad(id: DesignId, p: Params, perHour: number): LoadPoint {
   return { perHour, median: spread(people.map((r) => (r.tEnd || e.t) - r.t0)).p50, copes: growth < 0.05 };
 }
 
+/** Multiples of ordinary demand to try. Long lines are slow to simulate, so they skip steps that wouldn't change the answer. */
+export const LADDER = { full: [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8], long: [0.5, 1, 2, 3, 4, 6, 8], limitOnly: [1, 2, 3, 4, 6, 8] };
+
 /** Raises demand until crowds keep growing, then narrows down where that starts. */
-export function capacity(id: DesignId, p: Params, onPoint: (r: CapacityResult) => void = () => {}): CapacityResult {
+export function capacity(id: DesignId, p: Params, onPoint: (r: CapacityResult) => void = () => {}, ladder = p.scale === 'city' ? LADDER.long : LADDER.full): CapacityResult {
   const base = p.scale === 'city' ? 40000 : 6000;
   const points: LoadPoint[] = [];
   let good = 0;
@@ -37,7 +40,7 @@ export function capacity(id: DesignId, p: Params, onPoint: (r: CapacityResult) =
     else bad = Math.min(bad, pt.perHour);
     onPoint({ points: [...points], perHour: good, atLeast: bad === Infinity });
   };
-  for (const k of [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8]) {
+  for (const k of ladder) {
     run(base * k);
     if (bad < Infinity) break;
   }

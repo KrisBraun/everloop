@@ -5,7 +5,7 @@ import type { Field, Params, Scale } from '../sim/params';
 const SKETCH_MAX: Record<string, number> = { perHour: 24000, fleet: 1500, berths: 40, docks: 40, carriers: 30, carCap: 120, collectorCap: 120, dockFlow: 10 };
 
 export function Slider({ field: f, value, scale, onChange, flag }: { field: Field; value: number; scale: Scale; onChange: (v: number) => void; flag?: string }) {
-  const max = scale === 'sketch' ? Math.min(f.max, SKETCH_MAX[f.key] ?? f.max) : f.max;
+  const max = scale === 'sketch' ? Math.min(f.max, SKETCH_MAX[f.key] ?? f.small ?? f.max) : f.max;
   const shown = f.key === 'speed' ? `${value} m/s (${Math.round(value * 3.6)} km/h)` : `${value.toLocaleString('en-US')}${f.unit ? (f.unit === '%' ? '%' : ` ${f.unit}`) : ''}`;
   return (
     <label className={`slider${flag ? ` flag-${flag}` : ''}`}>

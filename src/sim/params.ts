@@ -87,27 +87,29 @@ export function defaultParams(scale: Scale = 'sketch'): Params {
   const city = scale === 'city';
   const cap = city ? 150 : 40;
   const cars = city ? 4 : 2;
+  const speed = city ? 15 : 20;
+  const dwell = city ? 30 : 25;
   return {
     scale,
     seed: 7,
-    world: { stations: 12, spacing: 1000, accel: 1.1, twoWay: true },
+    // City size is a loop like Beijing's Line 10: longer, a little slower, with longer stops.
+    world: { stations: city ? 40 : 12, spacing: city ? 1100 : 1000, accel: city ? 0.9 : 1.1, twoWay: true },
     crowd: {
       perHour: city ? 40000 : 6000,
       shape: 'even', rushShare: 50, downtownA: 3, downtownB: 4,
       group2: 20, group3: 6, group4: 4,
     },
-    subway: { speed: 20, trains: 6, cars, carCap: cap, dwell: 25 },
-    skip: { speed: 20, trains: 6, cars, carCap: cap, dwell: 25, skipOneIn: 3 },
-    collector: { speed: 20, trains: 3, cars, carCap: cap, collectorCap: cap, dockFlow: city ? 10 : 3, minDock: 25 },
+    subway: { speed, trains: city ? 27 : 6, cars, carCap: cap, dwell },
+    skip: { speed, trains: city ? 27 : 6, cars, carCap: cap, dwell, skipOneIn: 3 },
+    collector: { speed, trains: city ? 15 : 3, cars, carCap: cap, collectorCap: cap, dockFlow: city ? 10 : 3, minDock: 25 },
     slip: {
-      // One opening passes few people, so at city size this needs short trains, often.
-      speed: 20, trains: city ? 12 : 3, cars: city ? 1 : 2, carCap: cap, tailCap: city ? 200 : 50, gangway: 2, dock: 2,
+      speed, trains: city ? 15 : 3, cars: city ? 4 : 2, carCap: cap, tailCap: city ? 200 : 50, gangway: 2, dock: 2,
       front: false, frontCars: city ? 3 : 4, walk: 1.3, spare: 10,
     },
-    sleeve: { speed: 20, trains: city ? 4 : 3, cars: city ? 3 : 2, carCap: cap, carWidth: city ? 2 : 1.5, aisle: city ? 1.2 : 0.8, doors: city ? 7 : 2.5, dock: 3 },
+    sleeve: { speed, trains: city ? 15 : 3, cars: city ? 4 : 2, carCap: cap, carWidth: city ? 2 : 1.5, aisle: city ? 1.2 : 0.8, doors: city ? 7 : 2.5, dock: 3 },
     pods: {
-      speed: 20, carriers: city ? 34 : 12, docks: city ? 40 : 16,
-      berths: city ? 80 : 12, fleet: city ? 5000 : 540, share4: 25, load: 20, sharing: false,
+      speed, carriers: city ? 166 : 12, docks: city ? 40 : 16,
+      berths: city ? 80 : 12, fleet: city ? 15000 : 540, share4: 25, load: 20, sharing: false,
     },
     prices: city
       ? { mainTrack: 55, sideTrack: 45, station: 120, junction: 8, car: 3, wider: 12, innerRails: 3, sleeve: 4.5, pod: 0.12, dock: 0.06, berth: 0.8, podTrack: 0.7,
@@ -118,10 +120,10 @@ export function defaultParams(scale: Scale = 'sketch'): Params {
 }
 
 /** `front` limits a slip train setting to the front-joining version, or to the rear-joining one. */
-export interface Field { key: string; label: string; min: number; max: number; step: number; unit?: string; int?: boolean; front?: boolean }
+export interface Field { key: string; label: string; min: number; max: number; step: number; unit?: string; int?: boolean; front?: boolean; /** Highest slider setting on the small line. */ small?: number }
 
 const speed: Field = { key: 'speed', label: 'Cruise speed', min: 10, max: 35, step: 1, unit: 'm/s' };
-const trains = (max: number): Field => ({ key: 'trains', label: 'Trains each way', min: 1, max, step: 1, int: true });
+const trains = (small: number): Field => ({ key: 'trains', label: 'Trains each way', min: 1, max: 100, small, step: 1, int: true });
 const cars = (min: number): Field => ({ key: 'cars', label: 'Cars per train', min, max: 8, step: 1, int: true });
 const carCap: Field = { key: 'carCap', label: 'People per car', min: 10, max: 200, step: 5, int: true };
 const dock: Field = { key: 'dock', label: 'Docking speed, relative to the train', min: 1, max: 6, step: 0.5, unit: 'm/s' };
@@ -129,15 +131,15 @@ const dwell: Field = { key: 'dwell', label: 'Time at each stop', min: 10, max: 6
 
 export const FIELDS: Record<'world' | 'crowd' | 'prices' | DesignId, Field[]> = {
   world: [
-    { key: 'stations', label: 'Stations', min: 6, max: 20, step: 1, int: true },
+    { key: 'stations', label: 'Stations', min: 6, max: 48, small: 20, step: 1, int: true },
     { key: 'spacing', label: 'Distance between stations', min: 500, max: 2500, step: 50, unit: 'm' },
     { key: 'accel', label: 'Acceleration and braking', min: 0.6, max: 2, step: 0.1, unit: 'm/s²' },
   ],
   crowd: [
-    { key: 'perHour', label: 'Riders per hour', min: 0, max: 60000, step: 250, int: true },
+    { key: 'perHour', label: 'Riders per hour', min: 0, max: 120000, step: 250, int: true },
     { key: 'rushShare', label: 'Trips heading downtown', min: 0, max: 100, step: 5, unit: '%' },
-    { key: 'downtownA', label: 'Downtown station', min: 0, max: 19, step: 1, int: true },
-    { key: 'downtownB', label: 'Second downtown station', min: 0, max: 19, step: 1, int: true },
+    { key: 'downtownA', label: 'Downtown station', min: 0, max: 47, step: 1, int: true },
+    { key: 'downtownB', label: 'Second downtown station', min: 0, max: 47, step: 1, int: true },
     { key: 'group2', label: 'Groups of two', min: 0, max: 40, step: 1, unit: '%' },
     { key: 'group3', label: 'Groups of three', min: 0, max: 30, step: 1, unit: '%' },
     { key: 'group4', label: 'Groups of four', min: 0, max: 30, step: 1, unit: '%' },
@@ -167,10 +169,10 @@ export const FIELDS: Record<'world' | 'crowd' | 'prices' | DesignId, Field[]> = 
   ],
   pods: [
     speed,
-    { key: 'carriers', label: 'Carriers each way', min: 1, max: 60, step: 1, int: true },
+    { key: 'carriers', label: 'Carriers each way', min: 1, max: 250, step: 1, int: true },
     { key: 'docks', label: 'Docks per carrier', min: 2, max: 40, step: 1, int: true },
     { key: 'berths', label: 'Loading berths per station', min: 2, max: 160, step: 2, int: true },
-    { key: 'fleet', label: 'Pods in the fleet', min: 20, max: 10000, step: 20, int: true },
+    { key: 'fleet', label: 'Pods in the fleet', min: 20, max: 30000, step: 20, int: true },
     { key: 'share4', label: 'Four-seat pods', min: 0, max: 100, step: 5, unit: '%' },
     { key: 'load', label: 'Time to board a pod', min: 5, max: 60, step: 1, unit: 's' },
   ],

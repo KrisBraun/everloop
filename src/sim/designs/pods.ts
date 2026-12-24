@@ -40,6 +40,9 @@ export class Pods implements Design {
   private count: number;
   private counts: [number, number];
   private reach: number;
+  /** Pods on the move, and how many of each type are on their way to each station or queueing there. */
+  private moving = new Set<Pod>();
+  private incoming: [number[], number[]];
 
   constructor(private e: Engine) {
     const q = e.p.pods;
@@ -59,6 +62,7 @@ export class Pods implements Design {
     // Four-person groups need at least some four-seat pods.
     const fours = Math.max(Math.round((q.fleet * q.share4) / 100), e.p.crowd.group3 + e.p.crowd.group4 > 0 ? e.S : 0);
     this.counts = [Math.max(0, q.fleet - fours), fours];
+    this.incoming = [new Array(e.S).fill(0), new Array(e.S).fill(0)];
     this.stations = Array.from({ length: e.S }, () => ({
       parked: [[], []], queued: [],
       berths: Array.from({ length: q.berths }, () => ({ pod: null, job: 'free' as const, until: 0 })),
@@ -112,12 +116,12 @@ export class Pods implements Design {
       while (this.passTime(c, c.next) <= t) this.pass(c, c.next++);
     }
     const done = v / e.p.world.accel;
-    for (const pod of this.pods) {
-      if (pod.state !== 'moving') continue;
-      if (t - pod.t0 >= (pod.hops * e.p.world.spacing) / v + done) {
-        pod.state = 'queued';
-        this.stations[pod.station].queued.push(pod);
-      }
+    const landed: Pod[] = [];
+    for (const pod of this.moving) if (t - pod.t0 >= (pod.hops * e.p.world.spacing) / v + done) landed.push(pod);
+    for (const pod of landed.sort((a, b) => a.id - b.id)) {
+      pod.state = 'queued';
+      this.moving.delete(pod);
+      this.stations[pod.station].queued.push(pod);
     }
     for (let st = 0; st < e.S; st++) this.work(st, t);
   }
@@ -134,6 +138,8 @@ export class Pods implements Design {
       const j = free.shift()!;
       c.docks[j] = pod;
       Object.assign(pod, { state: 'moving', lane: c.lane, startK: k, hops, t0, dock: j, alightK: mod(k + hops, e.S), station: e.station(c.lane, k + hops) });
+      this.moving.add(pod);
+      this.incoming[pod.type][pod.station]++;
       const kg = (pod.type ? POD.tare4 : POD.tare2) + pod.car.n * RIDER_KG;
       const d = hops * e.p.world.spacing;
       e.meter.hop(kg, 0.35, this.v, e.p.world.accel, d);
@@ -159,11 +165,10 @@ export class Pods implements Design {
     const far = e.lanes.length > 1 ? Math.floor(e.S / 2) : e.S - 1;
     for (const type of [1, 0] as const) {
       const keep = Math.max(1, (this.counts[type] / e.S) * 0.4);
-      const short = this.stations.map((s) => keep - s.parked[type].length);
-      for (const pod of this.pods) if (pod.type === type && (pod.state === 'moving' || pod.state === 'queued')) short[pod.station]--;
-      for (let st = 0; st < e.S; st++) short[st] += this.partiesWaiting(st, type);
       const me = e.station(c.lane, k);
       let give = Math.min(6, here.parked[type].length - Math.ceil(keep));
+      if (give <= 0 || free.length <= spare) continue;
+      const short = this.stations.map((s, st) => keep - s.parked[type].length - this.incoming[type][st] + this.partiesWaiting(st, type));
       while (give-- > 0 && free.length > spare) {
         let best = 0;
         let most = 0.5;
@@ -201,13 +206,19 @@ export class Pods implements Design {
         Object.assign(b, { pod: null, job: 'free' });
       }
       if (b.job !== 'free') continue;
-      while (s.queued.length && !s.queued[0].car.n) this.park(s.queued.shift()!, st);
-      const arrived = s.queued.shift();
+      while (s.queued.length && !s.queued[0].car.n) this.park(this.take(s, st), st);
+      const arrived = s.queued.length ? this.take(s, st) : null;
       if (arrived) {
         arrived.state = 'berth';
         Object.assign(b, { pod: arrived, job: 'unload', until: t + POD.unload });
       } else this.load(s, st, b, t);
     }
+  }
+  /** First pod in the station's queue. */
+  private take(s: Station, st: number) {
+    const pod = s.queued.shift()!;
+    this.incoming[pod.type][st]--;
+    return pod;
   }
   private park(pod: Pod, st: number) {
     pod.state = 'parked';
@@ -217,6 +228,7 @@ export class Pods implements Design {
   private load(s: Station, st: number, b: Berth, t: number) {
     const { e } = this;
     if (!s.parked[0].length && !s.parked[1].length) return;
+    if (e.lanes.every((lane) => !e.queues[lane][st].length)) return;
     // Longest-waiting group first, looking a few groups back if there's no pod that fits.
     const heads: { lane: number; group: Rider[] }[] = [];
     for (const lane of e.lanes) {

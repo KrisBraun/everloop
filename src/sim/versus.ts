@@ -1,4 +1,4 @@
-import { capacity } from './capacity';
+import { capacity, LADDER } from './capacity';
 import { costs } from './costs';
 import { Engine } from './engine';
 import type { Params } from './params';
@@ -7,7 +7,11 @@ import { type HourResult, standardHour } from './standardHour';
 /** The two rear-joining designs, compared at different train frequencies. */
 export const RIVALS = ['slip', 'sleeve'] as const;
 export type Rival = (typeof RIVALS)[number];
-export const TRAIN_COUNTS = [2, 3, 4, 5, 6, 8, 10, 12];
+/** Train counts worth trying. A longer lap needs more trains to come as often, so the counts grow with it. */
+export function trainCounts(id: Rival, p: Params): number[] {
+  const lap = (p.world.stations * p.world.spacing) / p[id].speed;
+  return [...new Set([2, 3, 4, 5, 6, 8, 10, 12].map((n) => Math.round(n * Math.max(1, lap / 600))))];
+}
 
 export interface Option { trains: number; cars: number; headway: number; hour: HourResult; capacity: number; atLeast: boolean }
 
@@ -23,7 +27,7 @@ export function option(id: Rival, p: Params, trains: number): Option | null {
   const q = withTrains(p, id, trains);
   const e = new Engine(id, { ...q, crowd: { ...q.crowd, perHour: 0 } });
   if (e.fleet.coreTrains / e.lanes.length !== trains) return null;
-  const cap = capacity(id, q);
+  const cap = capacity(id, q, undefined, p.scale === 'city' ? LADDER.limitOnly : LADDER.full);
   return { trains, cars: q[id].cars, headway: 3600 / e.frequency, hour: standardHour(id, q), capacity: cap.perHour, atLeast: cap.atLeast };
 }
 

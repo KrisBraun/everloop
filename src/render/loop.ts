@@ -1,10 +1,12 @@
 import type { Engine } from '../sim/engine';
 import { glide, sideAt, sidingAt, type Siding } from '../sim/siding';
 import type { VehicleView } from '../sim/types';
+import { drawCity } from './city';
 import { drawTraveller, isRailCar, LINGER, jitter, prepare, spot, type Theme, waitedLong } from './shared';
 
 /** The whole line from above. Vehicles are drawn larger than life; close-up is the true-scale view. */
 export function drawLoop(canvas: HTMLCanvasElement, e: Engine, t: number, th: Theme, names: string[] | null) {
+  if (e.p.scale === 'city') return drawCity(canvas, e, t, th, names);
   const c = prepare(canvas);
   if (!c) return;
   const { ctx, w, h } = c;

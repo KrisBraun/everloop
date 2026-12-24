@@ -76,6 +76,7 @@ header p { color: var(--soft); }
 .check { display: inline-flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
 .check input { accent-color: var(--ink); margin: 4px 0 0; }
 
+.line-note { color: var(--soft); font-size: 14px; margin: 0 0 8px; min-height: 21px; }
 .panels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
 .panel { position: relative; display: flex; flex-direction: column; text-align: left; font-weight: 400; padding: 12px 12px 10px; border: 1px solid var(--hair); border-radius: 8px; line-height: 1.4; }
 .panel[aria-pressed='true'] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }

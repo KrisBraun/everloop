@@ -19,7 +19,7 @@ export const STORY: Record<DesignId, Story> = {
     hook: 'Stops at every station.',
     how: 'The train stops, the doors open, people push past each other, and it sets off again. Everyone aboard waits at every stop, whether or not it is theirs.',
     ride: 'Familiar: a wait on the platform, a crush at the doors, and the same small lurch at every stop. You can read a book without looking up.',
-    city: 'The simplest thing to dig: two tracks and a dozen stations. Every other design here is this plus something extra.',
+    city: 'The simplest thing to dig: two tracks and a string of stations. Every other design here is this plus something extra.',
     wrong: 'One held door delays every train behind it. But when it fails, it fails standing still, and people can walk out.',
     scene: 'Two people who used to share this ride every morning. One of them has since moved to the other side of the loop, and is now home before the doors close here.',
   },
@@ -85,4 +85,4 @@ export const FRONT: Partial<Story> = {
 };
 
 export const BASIS =
-  'To start with, all six face the same riders, top speed and comfort limits. On the small line the big trains come about every three minutes, which takes six subway trains each way but only three that never stop, because they finish a lap sooner. At city size the slip train has to come every 50 seconds and the sleeve train every two and a half minutes to carry everyone. Pods get enough docks, berths and vehicles to carry about as many people as the subway. The sliders let you try other terms.';
+  'To start with, all six face the same riders, top speed and comfort limits. Big trains come about every three minutes. On the small line that takes six subway trains each way but only three that never stop, because they finish a lap sooner. City size starts as a 44 km loop of 40 stations, close to the longest real circle lines, with a lower top speed and longer stops; there it takes 27 subway trains each way, or 15 that never stop. Pods get enough docks, berths and vehicles to carry about as many people as the subway. The sliders let you try other terms.';

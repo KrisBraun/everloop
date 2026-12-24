@@ -33,6 +33,7 @@ export class Engine {
   private pending: { t: number; make: () => void }[] = [];
   private bursts = 0;
   private extraId = 1e9;
+  private seen?: { at: number; tick: number; views: VehicleView[] };
 
   constructor(readonly id: DesignId, readonly p: Params) {
     this.S = p.world.stations;
@@ -153,8 +154,10 @@ export class Engine {
     return best;
   }
 
+  /** Several drawings ask for the same moment, and a long line has thousands of vehicles, so the last answer is kept. */
   vehicles(t = this.t): VehicleView[] {
-    return this.design.vehicles(t);
+    if (this.seen?.at !== t || this.seen.tick !== this.t) this.seen = { at: t, tick: this.t, views: this.design.vehicles(t) };
+    return this.seen.views;
   }
   get notices(): Notice[] {
     return this.design.notices;

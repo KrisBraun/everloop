@@ -17,6 +17,11 @@ export class Live {
   ready = false;
   /** Bumped on restart, so views can forget old positions. */
   run = 0;
+  /** How far the warm-up has got, from 0 to 1. */
+  get progress() {
+    const done = [...this.engines.values()].reduce((n, e) => n + Math.max(0, Math.min(1, e.t / this.start)), this.failed.size);
+    return done / DESIGN_IDS.length;
+  }
   private todo: DesignId[] = [];
   private params: Params | null = null;
   /** Trips ending before this are left out: early on, only short ones have had time to finish. */
@@ -39,7 +44,8 @@ export class Live {
   /** Moves everything on by `seconds`, but never spends more than about `budget` ms doing it. */
   advance(seconds: number, budget = 12) {
     if (!this.params) return;
-    const stop = performance.now() + budget;
+    // Nothing is moving yet during the warm-up, so it can have more of each frame.
+    const stop = performance.now() + (this.ready ? budget : Math.max(budget, 40));
     if (!this.ready) {
       while (this.todo.length && performance.now() < stop) {
         const id = this.todo[0];

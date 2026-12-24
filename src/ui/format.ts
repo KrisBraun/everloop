@@ -5,3 +5,4 @@ const known = (n: number, text: string) => (Number.isFinite(n) ? text : '–');
 export const fare = (dollars: number) => known(dollars, `$${dollars.toFixed(2)}`);
 export const watts = (kWh: number) => known(kWh, `${Math.round(kWh * 1000)} Wh`);
 export const share = (n: number) => known(n, `${(n * 100).toFixed(1)}%`);
+export const lineKm = (p: { world: { stations: number; spacing: number } }) => +((p.world.stations * p.world.spacing) / 1000).toFixed(1);

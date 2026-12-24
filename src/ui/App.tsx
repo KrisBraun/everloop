@@ -3,14 +3,15 @@ import { STATIONS } from '../content/stations';
 import { BASIS, FRONT, STORY } from '../content/story';
 import { Live, type PanelStats } from '../live';
 import { Closeup, type Camera } from '../render/closeup';
+import { FULL_BAR } from '../render/city';
 import { drawLoop } from '../render/loop';
 import { readTheme } from '../render/shared';
-import { FIELDS } from '../sim/params';
+import { FIELDS, type Scale } from '../sim/params';
 import { DESIGN_IDS, type DesignId, type Notice, type Traveller } from '../sim/types';
 import { change, clampPeople, defaults, fromHash, MAX_BURST, type Section, type Settings, toHash } from '../state';
 import { Compare } from './Compare';
 import { Check, Choice, Slider, StationPick, valueOf } from './controls';
-import { clock, count } from './format';
+import { clock, count, lineKm } from './format';
 import { useResults } from './results';
 import { Versus } from './Versus';
 
@@ -22,7 +23,7 @@ export function App() {
   const [picked, setPicked] = useState<DesignId>('slip');
   const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [speed, setSpeed] = useState(5);
-  const [camera, setCamera] = useState<Camera>({ kind: 'train' });
+  const [asked, setCamera] = useState<Camera>({ kind: 'train' });
   const [span, setSpan] = useState(450);
   const [copied, setCopied] = useState('');
   const [, refresh] = useState(0);
@@ -31,8 +32,12 @@ export function App() {
 
   const p = s[s.scale];
   const names = STATIONS.slice(0, p.world.stations);
+  const { burst, travellers } = s.people[s.scale];
+  const setBurst = (patch: Partial<typeof burst>) => setS((x) => ({ ...x, people: { ...x.people, [x.scale]: { ...x.people[x.scale], burst: { ...x.people[x.scale].burst, ...patch } } } }));
   const set = useCallback((section: Section, key: string, v: number | boolean | string) => setS((x) => change(x, section, key, v)), []);
   const { results, stale } = useResults(s);
+  // The other line may not have the station being watched.
+  const camera: Camera = asked.kind === 'station' && asked.station >= names.length ? { kind: 'train' } : asked;
 
   // Restart the animation only when something it depends on changes.
   const simKey = JSON.stringify({ ...p, prices: null });
@@ -102,7 +107,7 @@ export function App() {
   }, []);
 
   const letOut = () => {
-    live.current.burst(s.burst);
+    live.current.burst(burst);
     setS((x) => ({ ...x, burstOn: true }));
     setPlaying(true);
   };
@@ -110,7 +115,12 @@ export function App() {
     who.forEach((t) => live.current.send(t));
     setPlaying(true);
   };
-  const edit = (key: string, patch: Partial<Traveller>) => setS((x) => ({ ...x, travellers: x.travellers.map((t) => (t.key === key ? { ...t, ...patch } : t)) }));
+  /** Names carry over to the other line; stations belong to this one. */
+  const edit = (key: string, patch: Partial<Traveller>) =>
+    setS((x) => {
+      const on = (k: Scale) => (k === x.scale || patch.name !== undefined ? { ...x.people[k], travellers: x.people[k].travellers.map((t) => (t.key === key ? { ...t, ...patch } : t)) } : x.people[k]);
+      return { ...x, people: { sketch: on('sketch'), city: on('city') } };
+    });
   const share = async () => {
     const url = location.origin + location.pathname + location.search + toHash(s);
     try {
@@ -134,7 +144,7 @@ export function App() {
       <header>
         <div>
           <h1>Everloop</h1>
-          <p>Six ways to run a train in a circle. Every dot is one person, and the same people turn up in all six.</p>
+          <p>Six ways to run a train in a circle. Every rider is simulated one by one, and the same people turn up in all six.</p>
         </div>
         <div className="header-actions">
           <span role="status">{copied}</span>
@@ -150,6 +160,12 @@ export function App() {
         <Choice label="Where people are going" value={p.crowd.shape} options={[['even', 'Everywhere'], ['rush', 'Mostly downtown']]} onChange={(v) => set('crowd', 'shape', v)} />
         <Choice label="Size of the line" value={s.scale} options={[['sketch', 'Small line'], ['city', 'City size']]} onChange={(scale) => setS((x) => ({ ...x, scale }))} />
       </div>
+
+      <p className="line-note" role="status">
+        {p.world.stations} stations, {lineKm(p)} km round.{' '}
+        {!ready ? `Filling the line with passengers… ${Math.round(live.current.progress * 100)}%`
+          : s.scale === 'city' && <>{'Each mark is a train, filled to show how full it is; pod carriers get darker instead. Bars are people waiting on each platform: a full bar is '}{FULL_BAR}{', with anyone beyond that counted in the middle, and red means over five minutes.'}</>}
+      </p>
 
       <section className="panels" aria-label="The six designs">
         {DESIGN_IDS.map((id) => {
@@ -175,13 +191,13 @@ export function App() {
       <section className="events" aria-label="Things to set off">
         <div className="event">
           <b>Stadium lets out</b>
-          <StationPick label="Station where the crowd appears" value={s.burst.station} names={names} onChange={(station) => setS((x) => ({ ...x, burst: { ...x.burst, station } }))} />
-          <input type="number" aria-label="Number of people" min={0} max={MAX_BURST} step={50} value={s.burst.people}
-            onChange={(e) => setS((x) => ({ ...x, burst: { ...x.burst, people: clampPeople(+e.target.value) } }))} />
+          <StationPick label="Station where the crowd appears" value={burst.station} names={names} onChange={(station) => setBurst({ station })} />
+          <input type="number" aria-label="Number of people" min={0} max={MAX_BURST} step={50} value={burst.people}
+            onChange={(e) => setBurst({ people: clampPeople(+e.target.value) })} />
           <span>people</span>
-          <button type="button" disabled={!ready || s.burst.people < 1} onClick={letOut}>Let them out</button>
+          <button type="button" disabled={!ready || burst.people < 1} onClick={letOut}>Let them out</button>
         </div>
-        {s.travellers.map((t) => (
+        {travellers.map((t) => (
           <div className="event traveller" key={t.key}>
             <span className="glyph" aria-hidden>{GLYPH[t.shape]}</span>
             <input className="who" aria-label="Traveller's name" maxLength={16} value={t.name} onChange={(e) => edit(t.key, { name: e.target.value })} />
@@ -192,7 +208,7 @@ export function App() {
             <Race live={live.current} t={t} />
           </div>
         ))}
-        <button type="button" className="all" disabled={!ready} onClick={() => send(s.travellers)}>Send everyone</button>
+        <button type="button" className="all" disabled={!ready} onClick={() => send(travellers)}>Send everyone</button>
       </section>
 
       <section className="stage" style={{ '--c': `var(--${picked})` } as React.CSSProperties}>
@@ -206,7 +222,7 @@ export function App() {
               <select value={JSON.stringify(camera)} onChange={(e) => setCamera(JSON.parse(e.target.value))}>
                 <option value={JSON.stringify({ kind: 'train' })}>{picked === 'pods' ? 'a carrier' : 'a train'}</option>
                 <optgroup label="Traveller">
-                  {s.travellers.map((t) => <option key={t.key} value={JSON.stringify({ kind: 'traveller', key: t.key })}>{t.name || 'Unnamed'}</option>)}
+                  {travellers.map((t) => <option key={t.key} value={JSON.stringify({ kind: 'traveller', key: t.key })}>{t.name || 'Unnamed'}</option>)}
                 </optgroup>
                 <optgroup label="Station">
                   {names.map((n, i) => <option key={n} value={JSON.stringify({ kind: 'station', station: i })}>{n}</option>)}

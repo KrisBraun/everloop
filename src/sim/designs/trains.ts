@@ -8,7 +8,7 @@ import { Car, type Link, type Notice, type VehicleView } from '../types';
 import type { Design } from './design';
 
 interface Stop { k: number; arrive: number; depart: number; next: number }
-interface Train { lane: number; offset: number; stops: Stop[]; cars: Car[]; at: number }
+interface Train { lane: number; offset: number; stops: Stop[]; serves: Set<number>; cars: Car[]; at: number }
 
 /** The ordinary subway, and the version where each train skips one station in N. */
 export class Trains implements Design {
@@ -66,7 +66,7 @@ export class Trains implements Design {
         });
         // Line trains up by when they would reach station 0's position, so gaps stay even.
         const lead = ks[0] * (this.lap / S);
-        this.trains.push({ lane, offset: (this.lap * i) / n - lead, stops, cars: Array.from({ length: q.cars }, () => new Car(q.carCap)), at: -1 });
+        this.trains.push({ lane, offset: (this.lap * i) / n - lead, stops, serves: new Set(ks), cars: Array.from({ length: q.cars }, () => new Car(q.carCap)), at: -1 });
       }
     });
 
@@ -119,9 +119,10 @@ export class Trains implements Design {
     const { e } = this;
     for (const car of tr.cars) {
       car.budget = Math.min(car.budget + e.phys.doorFlow * DT, 10);
-      for (const r of car.people()) {
+      // Straight over the seats: copying the list each time is slow, and leaving only empties one.
+      for (const r of car.seats) {
         if (car.budget < 1) break;
-        if (r.alightK !== stop.k) continue;
+        if (r?.alightK !== stop.k) continue;
         car.budget--;
         car.remove(r);
         e.arrive(r, tr.lane, stop.k);
@@ -129,7 +130,7 @@ export class Trains implements Design {
     }
     const line = e.queueAt(tr.lane, stop.k);
     if (!line.length) return;
-    const serves = new Set(tr.stops.map((s) => s.k));
+    const { serves } = tr;
     for (let i = 0; i < line.length; ) {
       const open = tr.cars.filter((c) => !c.full && c.budget >= 1);
       if (!open.length) break;
@@ -148,7 +149,7 @@ export class Trains implements Design {
 
   private leave(tr: Train, stop: Stop) {
     const { e, q } = this;
-    const serves = new Set(tr.stops.map((s) => s.k));
+    const { serves } = tr;
     let people = 0;
     for (const car of tr.cars)
       for (const r of car.people()) {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { STORY } from '../content/story';
 import type { Params } from '../sim/params';
-import { cheapest, copes as enough, costOf, type Option, type Rival, RIVALS, TRAIN_COUNTS } from '../sim/versus';
+import { cheapest, copes as enough, costOf, type Option, type Rival, RIVALS, trainCounts } from '../sim/versus';
 import type { VersusJob } from '../versusWorker';
 import { Frame, niceMax, type Tip, ticksTo } from './charts';
 import { clock, count, fare, money, watts } from './format';
@@ -17,7 +17,7 @@ function useVersus(p: Params, idle: boolean): { runs: Runs; left: number } {
   const done = state.key === key && state.left === 0;
   useEffect(() => {
     if (!idle || done) return;
-    const jobs = RIVALS.flatMap((id) => TRAIN_COUNTS.map((trains): VersusJob => ({ id, params: p, trains })));
+    const jobs = RIVALS.flatMap((id) => trainCounts(id, p).map((trains): VersusJob => ({ id, params: p, trains })));
     const workers = new Set<Worker>();
     let left = jobs.length;
     setState({ key, runs: NONE, left });
@@ -46,6 +46,9 @@ function useVersus(p: Params, idle: boolean): { runs: Runs; left: number } {
   }, [key, idle]);
   return state.key === key ? state : { runs: NONE, left: 1 };
 }
+
+/** Axis labels, short enough to fit beside the chart. */
+const dollars = (v: number) => (!v ? '0' : v >= 1000 ? `$${+(v / 1000).toFixed(2)}B` : `$${v}M`);
 
 const every = (o: Option) => {
   const s = Math.round(o.headway);
@@ -76,8 +79,8 @@ export function Versus({ p, idle }: { p: Params; idle: boolean }) {
       <p>Both designs add a car at the back of the train. The simple one is limited by a single opening; the sleeve needs a wider tunnel. Trains get shorter as they get more frequent, so the total number of seats stays about the same. To try a wider opening, or a double-deck one, change “People through one opening” on the slip train. Hollow dots can't carry the {count(need)} riders an hour set above with 10% to spare.</p>
       <div className={`charts three${left ? ' working' : ''}`}>
         <Dots title="How many people it can carry" note="Riders an hour" xLabel="trains each way" series={plot((r) => r.o.trains, (r) => r.o.capacity)} yText={(v) => (v >= 1000 ? `${v / 1000}k` : String(v))} line={need} />
-        <Dots title="What carrying them costs" note="A year, with building spread over time" xLabel="riders an hour it can carry" series={plot((r) => r.o.capacity, (r) => r.c.allIn)} xText={(v) => (v >= 1000 ? `${v / 1000}k` : String(v))} yText={(v) => (v ? `$${v}M` : '0')} />
-        <Dots title="What the money buys riders" note="Average trip in minutes, where everyone can be carried" xLabel="cost a year, all in" fit series={plot((r) => r.c.allIn, (r) => r.o.hour.trip.mean / 60, (r) => r.copes)} xText={(v) => `$${v}M`} yText={String} />
+        <Dots title="What carrying them costs" note="A year, with building spread over time" xLabel="riders an hour it can carry" series={plot((r) => r.o.capacity, (r) => r.c.allIn)} xText={(v) => (v >= 1000 ? `${v / 1000}k` : String(v))} yText={dollars} />
+        <Dots title="What the money buys riders" note="Average trip in minutes, where everyone can be carried" xLabel="cost a year, all in" fit series={plot((r) => r.c.allIn, (r) => r.o.hour.trip.mean / 60, (r) => r.copes)} xText={dollars} yText={String} />
       </div>
       <details className="numbers">
         <summary>All the options</summary>
@@ -97,7 +100,10 @@ export function Versus({ p, idle }: { p: Params; idle: boolean }) {
 
 /** The answer in words: the cheapest way for each design to carry today's riders. */
 function Verdict({ p, runs, left }: { p: Params; runs: Runs; left: number }) {
-  if (left) return <p className="headline" role="status">Trying both with 2 to 12 trains each way…</p>;
+  if (left) {
+    const tried = RIVALS.flatMap((id) => trainCounts(id, p));
+    return <p className="headline" role="status">Trying both with {Math.min(...tried)} to {Math.max(...tried)} trains each way…</p>;
+  }
   const need = `${count(p.crowd.perHour)} riders an hour`;
   const [a, b] = RIVALS.map((id) => cheapest(id, p, runs[id]));
   if (!a && !b) return <p className="headline">Neither can carry {need}, even at the most trains tried.</p>;

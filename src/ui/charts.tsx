@@ -164,10 +164,12 @@ export function CrowdCurve({ data }: { data: Partial<Record<DesignId, Result>> }
   });
   const top = Math.max(1000, ...series.flatMap((s) => s.points.map((p) => p[0])));
   const { max, step } = niceMax(top, 5);
+  // A long line starts higher, so it needs more headroom before a crowded one runs off the top.
+  const quiet = Math.max(0, ...series.map((s) => s.points[0]?.[1] ?? 0));
   const sweeping = DESIGN_IDS.some((id) => !data[id]?.capacity || data[id]!.sweeping);
   return (
     <Frame title="What happens as it gets busier" note={sweeping ? 'Trying busier and busier hours…' : 'Median trip in minutes. A line ends with a cross where crowds start to grow without limit.'}>
-      <Lines series={series} xLabel="riders an hour" xFormat={(v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : `${v}`)} yCap={30} xTicks={ticksTo(max, step)} xMax={max} />
+      <Lines series={series} xLabel="riders an hour" xFormat={(v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : `${v}`)} yCap={quiet > 600 ? 60 : 30} xTicks={ticksTo(max, step)} xMax={max} />
     </Frame>
   );
 }

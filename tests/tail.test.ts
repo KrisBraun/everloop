@@ -5,7 +5,7 @@ import { Engine } from '../src/sim/engine';
 import { defaultParams, type Params } from '../src/sim/params';
 import { standardHour } from '../src/sim/standardHour';
 import type { Rider } from '../src/sim/types';
-import { cheapest, option, type Option, withTrains } from '../src/sim/versus';
+import { cheapest, option, type Option, trainCounts, withTrains } from '../src/sim/versus';
 
 const tweak = (f: (p: Params) => void, scale: 'sketch' | 'city' = 'sketch') => {
   const p = defaultParams(scale);
@@ -16,12 +16,12 @@ const design = (id: 'slip' | 'sleeve', p: Params) => (new Engine(id, p) as any).
 
 describe('joining at the back', () => {
   it('matches the hand calculation for how long the way through is open', () => {
-    // 1,000 m less two 182 m ramps and the gap, at 20 m/s, less closing up and 2 s for the doors.
-    // Slip: 10 m gap closed at 2 m/s takes 6.8 s. City sleeve: 30 m at 3 m/s takes 12.7 s.
+    // 1,100 m less two 125 m ramps and the gap, at 15 m/s, less closing up and 2 s for the doors.
+    // Slip: 10 m gap closed at 2 m/s takes 7.2 s. City sleeve: 30 m at 3 m/s takes 13.3 s.
     const p = defaultParams('city');
-    expect(design('slip', p).open).toBeCloseTo((1000 - 363.6 - 10) / 20 - 6.82 - 2, 1);
-    expect(design('sleeve', p).open).toBeCloseTo((1000 - 363.6 - 30) / 20 - 12.73 - 2, 1);
-    expect(design('slip', p).passes).toBe(45);
+    expect(design('slip', p).open).toBeCloseTo((1100 - 250 - 10) / 15 - 7.22 - 2, 1);
+    expect(design('sleeve', p).open).toBeCloseTo((1100 - 250 - 30) / 15 - 13.33 - 2, 1);
+    expect(design('slip', p).passes).toBe(93);
   });
   it.each(['slip', 'sleeve'] as const)('%s: people going one stop never leave the car they boarded', (id) => {
     const e = new Engine(id, defaultParams());
@@ -49,7 +49,7 @@ describe('joining at the back', () => {
       e.advanceTo(t);
       const views = e.vehicles();
       const now = new Set(views.filter((v) => v.group === group).flatMap((v) => v.car!.people()));
-      const rear = views.find((v) => v.group === group)!;
+      const rear = views.filter((v) => v.group === group).reduce((x, v) => (v.s < x.s ? v : x));
       const docked = views.find((v) => v.kind === 'slip' && v.lane === 0 && v.side === 0 && Math.abs(v.s - (rear.s - rear.len)) < 1e-6)?.id ?? tail;
       if (docked !== tail) [tail, crossed] = [docked, 0];
       crossed += [...now].filter((r) => !inside.has(r)).length + [...inside].filter((r) => !now.has(r)).length;
@@ -69,7 +69,7 @@ describe('joining at the back', () => {
     const main = (id: 'slip' | 'sleeve' | 'subway') => costs(id, p, standardHour(id, p)).capital.mainTrack;
     expect(main('slip')).toBe(main('subway'));
     // 2 m car, two 1.2 m aisles, two walls: 4.8 m against 2.9 m.
-    expect(main('sleeve')).toBeCloseTo(24 * (55 * (1 + 1.9 * 0.12) + 3), 6);
+    expect(main('sleeve')).toBeCloseTo(88 * (55 * (1 + 1.9 * 0.12) + 3), 6);
   });
 });
 
@@ -82,11 +82,20 @@ describe('more trains, or a sleeve?', () => {
         expect(q.trains * q.cars).toBeGreaterThanOrEqual(12);
       }
   });
+  it('tries more trains on a longer line, and the same as ever on the small one', () => {
+    expect(trainCounts('slip', defaultParams())).toEqual([2, 3, 4, 5, 6, 8, 10, 12]);
+    expect(trainCounts('sleeve', defaultParams('city'))).toEqual([10, 15, 20, 24, 29, 39, 49, 59]);
+  });
   it('leaves out train counts that do not fit', () => {
     expect(option('slip', defaultParams(), 16)).toBeNull();
   });
   it('picks the cheapest option with room to spare', () => {
-    const p = defaultParams('city');
+    // City trains on a 12 km line, which is quicker to try.
+    const p = tweak((q) => {
+      Object.assign(q.world, { stations: 12, spacing: 1000, accel: 1.1 });
+      Object.assign(q.slip, { speed: 20, trains: 12 });
+      Object.assign(q.sleeve, { speed: 20, trains: 4 });
+    }, 'city');
     const at = (id: 'slip' | 'sleeve', n: number) => option(id, p, n)!;
     const slip = [at('slip', 10), at('slip', 12)];
     const sleeve = [at('sleeve', 3), at('sleeve', 4), at('sleeve', 6)];
